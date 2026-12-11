@@ -2,7 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: paynext-payment-service-policy
-  namespace: { { .Values.global.namespace | default "paynext" } }
+  namespace: {{ .Values.global.namespace | default "paynext" }}
 spec:
   podSelector:
     matchLabels:

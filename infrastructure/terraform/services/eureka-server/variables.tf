@@ -20,11 +20,6 @@ variable "replica_count" {
   default     = 2
 }
 
-variable "secrets_manager_arn" {
-  description = "ARN of the Secrets Manager secret"
-  type        = string
-}
-
 variable "eureka_server_url" {
   description = "Eureka server URL"
   type        = string

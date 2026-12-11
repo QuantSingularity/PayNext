@@ -447,6 +447,12 @@ jobs:
                   if labels.get(key) != want:
                       problems.append(f"Service {name} selects {key}={want} but the Deployment pods have {labels.get(key)!r}")
 
+          service_accounts = {d["metadata"]["name"] for d in docs if d["kind"] == "ServiceAccount"}
+          for name, dep in deployments.items():
+              account = dep["spec"]["template"]["spec"].get("serviceAccountName", "default")
+              if account != "default" and account not in service_accounts:
+                  problems.append(f"Deployment {name} uses ServiceAccount {account}, which the release does not create")
+
           for d in docs:
               if d["kind"] == "ConfigMap" and "prometheus.yml" in d.get("data", {}):
                   cfg = yaml.safe_load(d["data"]["prometheus.yml"])

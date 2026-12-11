@@ -275,3 +275,18 @@ output "s3_bucket_id" {
   description = "ID of the primary S3 bucket (alias for primary_bucket_id)"
   value       = aws_s3_bucket.paynext_primary.id
 }
+
+output "s3_bucket_arn" {
+  description = "ARN of the primary S3 bucket (alias for primary_bucket_arn)"
+  value       = aws_s3_bucket.paynext_primary.arn
+}
+
+output "s3_bucket_domain_name" {
+  description = "Domain name of the primary S3 bucket (alias for primary_bucket_domain_name)"
+  value       = aws_s3_bucket.paynext_primary.bucket_domain_name
+}
+
+output "s3_bucket_regional_domain_name" {
+  description = "Regional domain name of the primary S3 bucket (alias for primary_bucket_regional_domain_name)"
+  value       = aws_s3_bucket.paynext_primary.bucket_regional_domain_name
+}

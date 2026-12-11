@@ -1,0 +1,16 @@
+[Unit]
+Description=User Service
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/opt/paynext/user-service
+Environment=USER_SERVICE_PORT={{ service_port }}
+Environment=EUREKA_SERVER_URL={{ eureka_server_url }}
+ExecStart=/usr/bin/java -jar /opt/paynext/user-service/user-service.jar
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

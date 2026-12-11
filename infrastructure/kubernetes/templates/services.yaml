@@ -1,0 +1,8 @@
+{{- range $name, $service := .Values.services }}
+{{- if $service.enabled }}
+---
+{{ include "paynext.deployment" (dict "serviceName" $name "Values" $.Values "root" $) }}
+---
+{{ include "paynext.service" (dict "serviceName" $name "Values" $.Values "root" $) }}
+{{- end }}
+{{- end }}

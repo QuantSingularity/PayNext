@@ -90,6 +90,7 @@ module "storage" {
   backup_retention_days           = var.backup_retention_days
   replication_destination_region  = var.dr_region
   enable_cross_region_replication = var.enable_cross_region_backup
+  enable_encryption_in_transit    = var.enable_encryption_in_transit
 
   tags = local.common_tags
 }

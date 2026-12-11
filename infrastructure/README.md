@@ -78,7 +78,7 @@ infrastructure/
 │   ├── values.yaml              # Default values
 │   ├── templates/               # Kubernetes manifests
 │   │   ├── _helpers.tpl         # Template helpers
-│   │   ├── secrets.example.yaml # Secret template (DO NOT COMMIT secrets.yaml!)
+│   │   ├── _secrets.example.yaml # Secret template (DO NOT COMMIT secrets.yaml!)
 │   │   ├── network/             # Network policies
 │   │   ├── rbac/                # RBAC roles and bindings
 │   │   ├── monitoring/          # Prometheus setup
@@ -200,7 +200,7 @@ kubectl apply --dry-run=client -f templates/
 
 ```bash
 # Copy the example
-cp templates/secrets.example.yaml templates/secrets.yaml
+cp templates/_secrets.example.yaml templates/secrets.yaml
 
 # Generate base64-encoded secrets
 echo -n 'my-super-secret-jwt-key' | base64
@@ -400,7 +400,7 @@ yamllint *.yml
 ### Kubernetes Issues
 
 - ✅ **Secrets handled properly** with `.example` template
-- Minor: YAML formatting warnings in `secrets.example.yaml` (trailing spaces, braces)
+- Minor: YAML formatting warnings in `_secrets.example.yaml` (trailing spaces, braces)
 
 ### CI/CD Issues
 

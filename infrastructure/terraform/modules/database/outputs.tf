@@ -236,17 +236,6 @@ output "cloudwatch_alarms" {
   ]
 }
 
-# Cross-Region Backup Outputs
-output "backup_cluster_arn" {
-  description = "ARN of the backup cluster in DR region"
-  value       = var.enable_cross_region_backup ? aws_rds_cluster.paynext_cluster_backup[0].arn : null
-}
-
-output "backup_cluster_endpoint" {
-  description = "Endpoint of the backup cluster in DR region"
-  value       = var.enable_cross_region_backup ? aws_rds_cluster.paynext_cluster_backup[0].endpoint : null
-}
-
 # Connection Information
 output "connection_info" {
   description = "Database connection information"
