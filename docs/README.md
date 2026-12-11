@@ -22,7 +22,7 @@ Get started with PayNext in 3 simple steps:
 
 - [API Reference](API.md) - REST API documentation with examples
 - [CLI Reference](CLI.md) - Command-line tool documentation
-- [Architecture Overview](ARCHITECTURE.md) - System design and component interaction
+- [Architecture Overview](architecture.md) - System design and component interaction
 - [Feature Matrix](FEATURE_MATRIX.md) - Complete feature listing with versions
 
 ### Examples
@@ -37,7 +37,7 @@ Get started with PayNext in 3 simple steps:
 
 - [Troubleshooting Guide](TROUBLESHOOTING.md) - Common issues and solutions
 - [Contributing Guide](CONTRIBUTING.md) - How to contribute to the project
-- [Security Best Practices](../docs/security.md) - Security guidelines
+- [Security Architecture](architecture.md#security-architecture) - Authentication, RBAC, encryption and compliance
 
 ## Project Structure
 

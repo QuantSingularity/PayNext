@@ -10,6 +10,7 @@ Command-line interface documentation for PayNext management scripts and tools.
 - [Database Management CLI](#database-management-cli)
 - [Docker Management CLI](#docker-management-cli)
 - [Deployment CLI](#deployment-cli)
+- [Code Quality CLI](#code-quality-cli)
 
 ## Overview
 
@@ -172,6 +173,28 @@ Checking service health...
 ✓ user-service: UP (http://localhost:8003/actuator/health)
 ✓ payment-service: UP (http://localhost:8004/actuator/health)
 ✓ notification-service: UP (http://localhost:8005/actuator/health)
+```
+
+### start-service.sh
+
+Start a single backend service in the foreground from its JAR file.
+
+**Location**: `scripts/start-service.sh`
+
+#### Usage
+
+```bash
+./scripts/start-service.sh <service-name>
+```
+
+Available services: `eureka-server`, `api-gateway`, `user-service`, `payment-service`, `notification-service`.
+
+The script requires Java, resolves the service directory as `./backend/<service-name>` relative to the current directory, and looks for `<service-name>.jar` in `target/` and then in the service directory itself. It blocks until the service stops and exits with an error if the JAR has not been built.
+
+#### Examples
+
+```bash
+./scripts/start-service.sh eureka-server
 ```
 
 ## Testing CLI
@@ -419,6 +442,28 @@ export IMAGE_TAG=v1.0.0
 ./scripts/docker-auto-build-push.sh
 ```
 
+### maven-build-and-compose.sh
+
+Build the Maven backend and the web frontend, then start everything with Docker Compose.
+
+**Location**: `scripts/maven-build-and-compose.sh`
+
+#### Usage
+
+```bash
+# Run from the project root
+./scripts/maven-build-and-compose.sh
+```
+
+This script:
+
+1. Checks for `mvn`, `npm` and `docker-compose`, and for the `backend` directory
+2. Runs `mvn clean package -DskipTests` in `backend`
+3. Runs `npm install` and `npm run build` in `web-frontend` (skipped with a warning if the directory is missing)
+4. Runs `docker-compose up --build -d --wait` using the `docker-compose.yml` in the project root
+
+The script takes no options and aborts on the first failed step.
+
 ## Deployment CLI
 
 ### kubernetes-auto-deploy.sh
@@ -529,6 +574,33 @@ Access points:
 - API Gateway: http://localhost:8002
 - Eureka: http://localhost:8001
 ```
+
+## Code Quality CLI
+
+### lint-all.sh
+
+Format and lint Java, YAML and JavaScript sources.
+
+**Location**: `scripts/lint-all.sh`
+
+#### Usage
+
+```bash
+# Run from the project root
+./scripts/lint-all.sh
+```
+
+Prerequisites: `mvn`, `yamllint`, `yq` and `dos2unix`. `npm` is optional; without it the JavaScript step is skipped.
+
+This script:
+
+1. Applies Spotless (`mvn spotless:apply`) in every directory under `backend` that contains a `pom.xml`
+2. Normalizes YAML files in `.` and `kubernetes` (line endings, BOM, trailing newline, `yq` formatting) and warns about lines longer than 120 characters
+3. Runs `yamllint -c .yamllint.yml .`
+4. Runs ESLint with `--fix` on `web-frontend`
+5. Removes leftover `.bak` and `.tmp` files
+
+The script takes no options. It rewrites files in place, so commit or stash your changes before running it.
 
 ## Common CLI Patterns
 
