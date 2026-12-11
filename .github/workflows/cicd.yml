@@ -180,3 +180,516 @@ jobs:
           name: mobile-web-dist
           path: mobile-frontend/dist/
           retention-days: 7
+
+  # ============================================================
+  # Job 5 -- Docs Validation
+  # ============================================================
+  docs_validation:
+    name: Docs Validation
+    runs-on: ubuntu-latest
+    needs: code_quality
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Lint Markdown (docs/ and root README)
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/markdownlint.jsonc" <<'JSON'
+          {
+            "config": {
+              "default": true,
+              "MD013": false,
+              "MD024": { "siblings_only": true },
+              "MD025": false,
+              "MD033": {
+                "allowed_elements": ["img", "div", "p", "br", "a", "picture", "source", "details", "summary"]
+              },
+              "MD034": false,
+              "MD036": false,
+              "MD040": false
+            }
+          }
+          JSON
+          npx --yes markdownlint-cli2@0.24.0 --config "$RUNNER_TEMP/markdownlint.jsonc" "docs/**/*.md" README.md
+
+      - name: Install lychee (link checker)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar xz -C "$HOME/.local/bin" --strip-components=1 --wildcards '*/lychee'
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check internal links and anchors
+        run: |
+          lychee --offline --no-progress --include-fragments \
+            'docs/**/*.md' README.md infrastructure/README.md infrastructure/kubernetes/README.md .github/readme/README.md
+
+      - name: Validate code samples (python, bash, json)
+        run: |
+          python - <<'PY'
+          import ast, json, pathlib, re, subprocess, sys
+
+          FENCE = re.compile(r"^```([A-Za-z0-9_+-]*)[^\n]*\n(.*?)^```", re.S | re.M)
+          PLACEHOLDER = re.compile(r"<[A-Za-z_][A-Za-z0-9_ -]*>")
+          failures = checked = 0
+          files = sorted(pathlib.Path("docs").rglob("*.md")) + [pathlib.Path("README.md")]
+          for path in files:
+              text = path.read_text(encoding="utf-8")
+              for m in FENCE.finditer(text):
+                  lang, body = m.group(1).lower(), m.group(2)
+                  line = text.count("\n", 0, m.start()) + 1
+                  err = None
+                  if lang in ("python", "py"):
+                      try:
+                          ast.parse(body)
+                      except SyntaxError as e:
+                          err = f"python: {e.msg} (block line {e.lineno})"
+                  elif lang in ("bash", "sh", "shell"):
+                      r = subprocess.run(["bash", "-n"], input=PLACEHOLDER.sub("PLACEHOLDER", body), text=True, capture_output=True)
+                      if r.returncode:
+                          err = "bash: " + r.stderr.strip().splitlines()[-1]
+                  elif lang == "json":
+                      try:
+                          json.loads(body)
+                      except ValueError as e:
+                          err = f"json: {e}"
+                  else:
+                      continue
+                  checked += 1
+                  if err:
+                      failures += 1
+                      print(f"::error file={path},line={line}::{err}")
+          print(f"Checked {checked} code blocks, {failures} invalid")
+          sys.exit(1 if failures else 0)
+          PY
+
+      - name: Check docs are consistent with the repository
+        run: |
+          set -euo pipefail
+          status=0
+
+          scripts=$(for f in scripts/*.sh; do basename "$f"; done | sort)
+          documented=$(grep -oE '(^|[^A-Za-z0-9_./-])(\./)?scripts/[A-Za-z0-9_.-]+\.sh' docs/CLI.md | grep -oE '[A-Za-z0-9_.-]+\.sh$' | sort -u)
+          for s in $(comm -23 <(echo "$scripts") <(echo "$documented")); do
+            echo "::error file=docs/CLI.md::scripts/$s exists but is not documented in docs/CLI.md"; status=1
+          done
+          for s in $(comm -13 <(echo "$scripts") <(echo "$documented")); do
+            echo "::error file=docs/CLI.md::docs/CLI.md documents $s but scripts/$s does not exist"; status=1
+          done
+
+          for f in docs/*.md docs/examples/*.md; do
+            name=${f#docs/}
+            [ "$name" = "README.md" ] && continue
+            grep -q "($name)" docs/README.md || { echo "::error file=$f::not linked from docs/README.md"; status=1; }
+          done
+
+          while IFS= read -r big; do
+            echo "::warning file=$big::file is larger than 5 MB; consider compressing it (e.g. PNG/WebP instead of BMP)"
+          done < <(find docs -type f -size +5M)
+
+          exit "$status"
+
+      - name: Check external links (advisory)
+        continue-on-error: true
+        run: |
+          lychee --no-progress --max-retries 2 --timeout 20 --accept '200..=299,429' \
+            'docs/**/*.md' README.md
+
+  # ============================================================
+  # Job 6 -- Infrastructure Validation
+  # (Terraform, Kubernetes/Helm, Ansible, Docker)
+  # ============================================================
+  infrastructure_validation:
+    name: Infrastructure Validation
+    runs-on: ubuntu-latest
+    needs: code_quality
+    timeout-minutes: 30
+
+    env:
+      KUBERNETES_VERSION: "1.28.0"
+      KUBECONFORM_VERSION: "0.8.0"
+      HELM_VERSION: "v3.16.4"
+      HADOLINT_VERSION: "2.15.1"
+      ANSIBLE_CONFIG: ${{ github.workspace }}/infrastructure/ansible/ansible.cfg
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: infrastructure/requirements-ci.txt
+
+      - name: Install CI tooling (pinned in infrastructure/requirements-ci.txt)
+        run: python -m pip install -r infrastructure/requirements-ci.txt
+
+      # ---- Terraform ----------------------------------------
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.6"
+          terraform_wrapper: false
+
+      - name: Terraform format check
+        working-directory: infrastructure/terraform
+        run: terraform fmt -check -recursive -diff
+
+      - name: Terraform init (no backend)
+        working-directory: infrastructure/terraform
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform validate
+        working-directory: infrastructure/terraform
+        run: terraform validate
+
+      - name: Check every enable_* toggle is wired up
+        working-directory: infrastructure/terraform
+        run: |
+          set -euo pipefail
+          status=0
+          while read -r v; do
+            if ! grep -qE "var\\.${v}\\b" main.tf; then
+              echo "::error file=infrastructure/terraform/variables.tf::variable ${v} is declared but never used in main.tf"
+              status=1
+            fi
+          done < <(grep -ohE 'variable "enable_[a-z0-9_]+"' variables.tf | cut -d'"' -f2)
+          exit "$status"
+
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.65.0
+
+      - name: TFLint (fails on errors, prints warnings)
+        working-directory: infrastructure/terraform
+        run: tflint --recursive --minimum-failure-severity=error
+
+      # ---- Kubernetes (Helm chart) --------------------------
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C "$HOME/.local/bin" kubeconform
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Helm lint
+        run: helm lint infrastructure/kubernetes
+
+      - name: Render and validate the Helm release
+        working-directory: infrastructure/kubernetes
+        run: |
+          set -euo pipefail
+          helm template paynext . --namespace paynext > "$RUNNER_TEMP/helm-paynext.yaml"
+          kubeconform -kubernetes-version "$KUBERNETES_VERSION" -strict -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            "$RUNNER_TEMP/helm-paynext.yaml"
+
+      - name: Check the rendered release is consistent with values.yaml
+        working-directory: infrastructure/kubernetes
+        run: |
+          python - <<'PY'
+          import os, sys, yaml
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "helm-paynext.yaml")) as f:
+              docs = [d for d in yaml.safe_load_all(f) if d]
+          with open("values.yaml") as f:
+              values = yaml.safe_load(f)
+
+          ns = values["global"]["namespace"]
+          cluster_scoped = {"Namespace", "ClusterRole", "ClusterRoleBinding"}
+          problems = []
+
+          for d in docs:
+              if d["kind"] not in cluster_scoped and d["metadata"].get("namespace") != ns:
+                  problems.append(f"{d['kind']}/{d['metadata']['name']} is not in namespace {ns}")
+
+          deployments = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Deployment"}
+          services = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Service"}
+
+          for name, svc in values["services"].items():
+              if svc.get("enabled"):
+                  if name not in deployments:
+                      problems.append(f"service {name} is enabled in values.yaml but renders no Deployment")
+                  if name not in services:
+                      problems.append(f"service {name} is enabled in values.yaml but renders no Service")
+
+          for name, svc in services.items():
+              dep = deployments.get(name)
+              if dep is None:
+                  continue
+              labels = dep["spec"]["template"]["metadata"].get("labels", {})
+              for key, want in svc["spec"].get("selector", {}).items():
+                  if labels.get(key) != want:
+                      problems.append(f"Service {name} selects {key}={want} but the Deployment pods have {labels.get(key)!r}")
+
+          for d in docs:
+              if d["kind"] == "ConfigMap" and "prometheus.yml" in d.get("data", {}):
+                  cfg = yaml.safe_load(d["data"]["prometheus.yml"])
+                  for job in cfg.get("scrape_configs", []):
+                      for static in job.get("static_configs", []):
+                          for target in static.get("targets", []):
+                              host = target.split(":")[0]
+                              if host not in services:
+                                  problems.append(f"Prometheus job {job['job_name']} scrapes {host}, which is not a rendered Service")
+
+          for p in problems:
+              print(f"::error::{p}")
+          print("Helm release OK" if not problems else f"{len(problems)} problem(s)")
+          sys.exit(1 if problems else 0)
+          PY
+
+      # ---- Ansible ------------------------------------------
+      - name: Install Ansible collections
+        working-directory: infrastructure/ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Ansible syntax check (every playbook, every environment)
+        working-directory: infrastructure/ansible
+        run: |
+          set -euo pipefail
+          for env in dev staging prod; do
+            for playbook in playbooks/*.yml; do
+              echo "=== $env: $playbook ==="
+              ansible-playbook -i "inventory/$env/${env}_inventory.yaml" --syntax-check "$playbook"
+            done
+          done
+
+      - name: Check every play matches at least one host
+        working-directory: infrastructure/ansible
+        run: |
+          set -euo pipefail
+          status=0
+          for env in dev staging prod; do
+            for playbook in playbooks/*.yml; do
+              empty=$(ansible-playbook -i "inventory/$env/${env}_inventory.yaml" --list-hosts "$playbook" | awk '/^ *play #/{play=$0} /hosts \(0\)/{print play}')
+              if [ -n "$empty" ]; then
+                while IFS= read -r line; do
+                  echo "::error file=infrastructure/ansible/$playbook::[$env] play matches no hosts: $line"
+                done <<< "$empty"
+                status=1
+              fi
+            done
+          done
+          exit "$status"
+
+      - name: ansible-lint (content must load; full style rules are not enforced)
+        working-directory: infrastructure/ansible
+        run: ansible-lint --offline --profile min .
+
+      - name: Check role template and include references resolve
+        working-directory: infrastructure/ansible
+        run: |
+          python - <<'PY'
+          import pathlib, sys, yaml
+
+          def walk(tasks):
+              for task in tasks or []:
+                  yield task
+                  for key in ("block", "rescue", "always"):
+                      yield from walk(task.get(key))
+
+          bad = 0
+          for tasks_file in sorted(pathlib.Path("roles").glob("*/tasks/*.yml")):
+              role = tasks_file.parents[1]
+              for task in walk(yaml.safe_load(tasks_file.read_text())):
+                  for mod in ("template", "ansible.builtin.template"):
+                      if mod in task:
+                          src = task[mod]["src"]
+                          if "{{" not in src and not (role / "templates" / src).exists():
+                              print(f"::error file=infrastructure/ansible/{tasks_file}::template {src} does not exist in {role}/templates")
+                              bad += 1
+                  for mod in ("include_tasks", "import_tasks", "ansible.builtin.include_tasks", "ansible.builtin.import_tasks"):
+                      if mod in task:
+                          ref = task[mod] if isinstance(task[mod], str) else task[mod].get("file")
+                          if ref and "{{" not in ref and not (tasks_file.parent / ref).exists():
+                              print(f"::error file=infrastructure/ansible/{tasks_file}::{mod} {ref} does not exist")
+                              bad += 1
+          print("All references resolve" if not bad else f"{bad} unresolved reference(s)")
+          sys.exit(1 if bad else 0)
+          PY
+
+      - name: Render role templates with Ansible's template engine
+        working-directory: infrastructure/ansible
+        env:
+          ANSIBLE_STDOUT_CALLBACK: default
+          DB_PASSWORD: ci-render-only
+          JWT_SECRET: ci-render-only
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/render.yml" <<'EOF'
+          - hosts: localhost
+            connection: local
+            gather_facts: true
+            tasks:
+              - ansible.builtin.include_vars:
+                  file: "{{ item }}"
+                loop:
+                  - "{{ base_dir }}/inventory/dev/group_vars/all.yml"
+                  - "{{ role_dir }}/defaults/main.yml"
+                  - "{{ role_dir }}/vars/main.yml"
+                when: item is file
+              - ansible.builtin.template:
+                  src: "{{ item }}"
+                  dest: "{{ out_dir }}/{{ item | basename | regex_replace('[.]j2$', '') }}"
+                  mode: "0644"
+                with_fileglob: "{{ role_dir }}/templates/*.j2"
+          EOF
+          for role in roles/*/; do
+            [ -d "$role/templates" ] || continue
+            name=$(basename "$role")
+            mkdir -p "$RUNNER_TEMP/rendered/$name"
+            echo "=== rendering $name ==="
+            ansible-playbook -i localhost, "$RUNNER_TEMP/render.yml" \
+              -e "base_dir=$PWD" -e "role_dir=$PWD/$role" -e "out_dir=$RUNNER_TEMP/rendered/$name" \
+              -e jwt_secret=ci-render-only -e database_password=ci-render-only
+          done
+
+      - name: yamllint (Helm values, Ansible, Compose)
+        working-directory: infrastructure
+        run: |
+          yamllint -d "{extends: relaxed, rules: {line-length: disable, truthy: disable}}" \
+            kubernetes/Chart.yaml kubernetes/values.yaml ansible \
+            docker/docker-compose.yml docker/docker-compose.override.yml docker/docker-compose.prod.yml docker/prometheus.yml
+
+      # ---- Docker -------------------------------------------
+      - name: Validate Docker Compose files
+        working-directory: infrastructure/docker
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.override.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+
+      - name: Lint Dockerfiles (fails on errors, prints warnings)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$HOME/.local/bin/hadolint" \
+            "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-linux-x86_64"
+          chmod +x "$HOME/.local/bin/hadolint"
+          git ls-files -z | grep -zE '(^|/)Dockerfile[^/]*$' | xargs -0 "$HOME/.local/bin/hadolint" --failure-threshold error
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: web-frontend
+          file: infrastructure/docker/dockerfiles/Dockerfile.frontend
+          push: false
+          tags: paynext/frontend:ci-${{ github.sha }}
+          cache-from: type=gha,scope=frontend-image
+          cache-to: type=gha,mode=max,scope=frontend-image
+
+      # ---- Secrets ------------------------------------------
+      - name: Scan infrastructure for hard-coded secrets
+        working-directory: infrastructure
+        run: |
+          set -uo pipefail
+          found=0
+          for pattern in 'password\s*[=:]\s*"[^"]{8,}"' 'secret\s*[=:]\s*"[^"]{8,}"' 'api[_-]key\s*[=:]\s*"[^"]{8,}"' 'BEGIN (RSA|EC|OPENSSH) PRIVATE KEY'; do
+            hits=$(grep -rEIin "$pattern" terraform kubernetes ansible docker \
+              | grep -v '\.example' \
+              | grep -viE 'placeholder|change_?me|:[0-9]+:\s*#' \
+              | grep -vE '\{\{|\$\{|\.Values\.' || true)
+            if [ -n "$hits" ]; then
+              echo "::error::possible hard-coded secret matching /$pattern/"
+              echo "$hits"
+              found=1
+            fi
+          done
+          exit "$found"
+
+  # ============================================================
+  # Job 7 -- Scripts Validation
+  # ============================================================
+  scripts_validation:
+    name: Scripts Validation
+    runs-on: ubuntu-latest
+    needs: code_quality
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ShellCheck
+        run: python -m pip install shellcheck-py==0.11.0.1
+
+      - name: ShellCheck all tracked shell scripts (fails on warnings and errors)
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+
+      - name: ShellCheck stricter style findings (advisory)
+        continue-on-error: true
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=info
+
+      - name: Check syntax and shebang of all tracked shell scripts
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' f; do
+            bash -n "$f"
+            head -n 1 "$f" | grep -qE '^#!.*(bash|sh)' || { echo "::error file=$f::missing shebang"; exit 1; }
+          done < <(git ls-files -z '*.sh')
+
+      - name: Check shell scripts are executable in git
+        run: |
+          missing=$(git ls-files -s '*.sh' | awk '$1 != "100755" {print $4}')
+          if [ -n "$missing" ]; then
+            while IFS= read -r f; do
+              echo "::error file=$f::not executable in git. Fix: git update-index --chmod=+x $f"
+            done <<< "$missing"
+            exit 1
+          fi
+
+      # Only scripts with a real --help handler are listed; the others
+      # start builds, installs or services when given unknown options.
+      - name: Smoke test --help on CLI scripts
+        run: |
+          set -uo pipefail
+          status=0
+          before=$(git status --porcelain)
+          for s in code/run-all.sh infrastructure/scripts/deploy.sh scripts/db_manager.sh scripts/run_tests.sh; do
+            if out=$(timeout 30 bash "$s" --help </dev/null 2>&1) && grep -qi 'usage' <<< "$out"; then
+              echo "OK   $s --help"
+            else
+              echo "::error file=$s::--help did not exit 0 with a usage message"
+              status=1
+            fi
+          done
+          after=$(git status --porcelain)
+          if [ "$before" != "$after" ]; then
+            echo "::error::--help modified the working tree:"; git status --porcelain; status=1
+          fi
+          exit "$status"
