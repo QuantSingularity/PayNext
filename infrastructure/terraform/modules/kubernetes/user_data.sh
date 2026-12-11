@@ -303,7 +303,4 @@ if [ -f /etc/ssh/sshd_config ]; then
     systemctl restart sshd
 fi
 
-# Signal completion
-/opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource NodeGroup --region ${AWS::Region}
-
 echo "EKS node configuration completed successfully"

@@ -344,13 +344,14 @@ resource "aws_config_configuration_recorder" "paynext_config" {
   recording_group {
     all_supported                 = true
     include_global_resource_types = true
-    recording_mode {
-      recording_frequency = "CONTINUOUS"
-      recording_mode_override {
-        description         = "Override for specific resource types"
-        recording_frequency = "DAILY"
-        resource_types      = ["AWS::EC2::Volume", "AWS::EC2::VPC"]
-      }
+  }
+
+  recording_mode {
+    recording_frequency = "CONTINUOUS"
+    recording_mode_override {
+      description         = "Override for specific resource types"
+      recording_frequency = "DAILY"
+      resource_types      = ["AWS::EC2::Volume", "AWS::EC2::VPC"]
     }
   }
 

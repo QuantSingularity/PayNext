@@ -124,22 +124,22 @@ output "master_password_secret_name" {
 # RDS Proxy Outputs
 output "proxy_arn" {
   description = "ARN of the RDS proxy"
-  value       = var.enable_rds_proxy ? aws_db_proxy.paynext_proxy.arn : null
+  value       = var.enable_rds_proxy ? aws_db_proxy.paynext_proxy[0].arn : null
 }
 
 output "proxy_endpoint" {
   description = "Endpoint of the RDS proxy"
-  value       = var.enable_rds_proxy ? aws_db_proxy.paynext_proxy.endpoint : null
+  value       = var.enable_rds_proxy ? aws_db_proxy.paynext_proxy[0].endpoint : null
 }
 
 output "proxy_id" {
   description = "ID of the RDS proxy"
-  value       = var.enable_rds_proxy ? aws_db_proxy.paynext_proxy.id : null
+  value       = var.enable_rds_proxy ? aws_db_proxy.paynext_proxy[0].id : null
 }
 
 output "proxy_security_group_id" {
   description = "Security group ID for the RDS proxy"
-  value       = var.enable_rds_proxy ? aws_security_group.rds_proxy.id : null
+  value       = var.enable_rds_proxy ? aws_security_group.rds_proxy[0].id : null
 }
 
 # Subnet Group Outputs
