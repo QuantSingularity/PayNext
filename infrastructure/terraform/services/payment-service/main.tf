@@ -44,7 +44,7 @@ resource "kubernetes_deployment" "payment_service" {
           name  = "payment-service"
           image = "quantsingularity/backend-payment-service:latest"
 
-          ports {
+          port {
             container_port = 8003
           }
 

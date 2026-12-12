@@ -44,7 +44,7 @@ resource "kubernetes_deployment" "user_service" {
           name  = "user-service"
           image = "quantsingularity/backend-user-service:latest"
 
-          ports {
+          port {
             container_port = 8000
           }
 
