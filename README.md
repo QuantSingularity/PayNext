@@ -1,10 +1,12 @@
 # PayNext
 
-![CI/CD Status](https://img.shields.io/github/actions/workflow/status/quantsingularity/PayNext/cicd.yml?branch=main&label=CI%2FCD&logo=github)
+[![CI/CD Status](https://img.shields.io/github/actions/workflow/status/quantsingularity/PayNext/cicd.yml?branch=main&label=CI%2FCD&logo=github)](https://github.com/quantsingularity/PayNext/actions/workflows/cicd.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
+![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![Node 20](https://img.shields.io/badge/Node-20-339933?logo=nodedotjs&logoColor=white)
 
-## Digital Payment Platform
-
-PayNext is a payment processing platform built as genuine Java microservices: a Eureka service registry, a Spring Cloud Gateway, and independent user, payment, and notification services, all on Spring Boot 3.2 and Java 17. Alongside it, a separate set of 7 Python/FastAPI machine learning services (fraud detection, credit scoring, anomaly detection, churn prediction, transaction categorization, recommendations, and analytics) run as their own containers, though the gateway doesn't route to any of them yet, so they're reachable directly on their own ports rather than through the unified `/api` surface.
+PayNext is a digital payment platform built as Java microservices (a Eureka registry, a Spring Cloud Gateway, and user, payment, and notification services on Spring Boot 3.2), paired with a React web dashboard and an Expo mobile app. Seven Python/FastAPI machine learning services cover fraud detection, credit scoring, and analytics. They run as separate containers, are not routed through the gateway, and are called directly on their own ports.
 
 <div align="center">
   <img src="docs/images/homepage.bmp" alt="PayNext HomePage" width="100%">
@@ -13,10 +15,10 @@ PayNext is a payment processing platform built as genuine Java microservices: a 
 ## Table of Contents
 
 - [Overview](#overview)
+- [Architecture](#architecture)
 - [Project Structure](#project-structure)
 - [Feature Status](#feature-status)
 - [Technology Stack](#technology-stack)
-- [Architecture](#architecture)
 - [Installation and Setup](#installation-and-setup)
 - [Running the Stack](#running-the-stack)
 - [API Surface](#api-surface)
@@ -28,213 +30,207 @@ PayNext is a payment processing platform built as genuine Java microservices: a 
 
 ## Overview
 
-PayNext demonstrates a payment platform across a real, runnable set of Java microservices, backed by real integration and unit tests. Its API Gateway has explicit, documented routes for exactly three services: user, payment, and notification. The seven ML services are substantial and independently tested (fraud detection alone combines Isolation Forest, Random Forest, and a Keras autoencoder, publishing results to Kafka), but they're a separate, unrouted tier: none of the Java services call them, and the gateway doesn't expose them under `/api`.
-
-## Project Structure
-
-```
-PayNext/
-├── code/
-│   ├── backend/                           # Java microservices (Maven multi-module)
-│   │   ├── eureka-server/                 # Service registry
-│   │   ├── api-gateway/                   # Spring Cloud Gateway, explicit routes for
-│   │   │                                  # user/payment/notification under /api
-│   │   ├── user-service/                  # Registration, login, profile
-│   │   ├── payment-service/               # Payments, payment methods, balance
-│   │   ├── notification-service/          # Sending notifications
-│   │   └── common-module/                 # Shared library
-│   ├── ml-services/                       # 7 independent Python/FastAPI services
-│   │   ├── fraud-detection-service/       # Isolation Forest + Random Forest +
-│   │   │                                  # Keras autoencoder, Kafka producer
-│   │   ├── credit-scoring-service/
-│   │   ├── anomaly-detection-service/
-│   │   ├── churn-prediction-service/
-│   │   ├── categorization-service/
-│   │   ├── recommendation-service/
-│   │   └── data-analytics-service/
-│   └── docker-compose.yml                 # Full local stack: MySQL, Redis, Kafka,
-│                                          # Zookeeper, all Java and ML services
-├── web-frontend/                          # React (Create React App) dashboard
-├── mobile-frontend/                       # React Native (Expo Router) app
-├── infrastructure/                        # Docker, Kubernetes (with a real Helm chart),
-│                                          # Terraform (AWS), Ansible, monitoring
-├── scripts/                               # paynext.sh (build/start/stop/list backend
-│                                          # services) and other setup/deploy scripts
-├── docs/                                  # Documentation (this directory)
-└── README.md
-```
-
-## Feature Status
-
-### Application tier (wired and tested)
-
-| Component                        | Details                                                                                                                                                                                                                                                                                                                                                            |
-| :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Service registry and gateway** | A real Eureka server, with a Spring Cloud Gateway that rewrites `/api/users/**`, `/api/payments/**`, and `/api/notifications/**` to their respective services via Eureka's load balancer.                                                                                                                                                                          |
-| **User service**                 | Registration, login, JWT issuance, and profile management (`/users/register`, `/users/login`, `/users/me`, `/users/profile`).                                                                                                                                                                                                                                      |
-| **Payment service**              | Initiating payments, listing payment methods, adding a payment method, checking balance, and payment requests (`/payments`, `/payments/methods`, `/payments/balance`, `/payments/requests`). It calls the user service directly (via a Feign-style client) rather than through a separate transaction service; there is no transaction service in this repository. |
-| **Notification service**         | Sending a notification (`/notifications/send`).                                                                                                                                                                                                                                                                                                                    |
-| **Auth**                         | JWT sessions issued by the user service. The signing key falls back to a placeholder value that's explicitly named to indicate it's for development only, if `JWT_SECRET` isn't set.                                                                                                                                                                               |
-| **Resilience**                   | Circuit breaker configuration (Resilience4j) on the payment service's calls to the user service.                                                                                                                                                                                                                                                                   |
-| **Web dashboard**                | React app (plain JavaScript, Create React App) with Material-UI and Framer Motion, covering the core payment, dashboard, and authentication screens.                                                                                                                                                                                                               |
-| **Mobile app**                   | React Native (Expo Router, TypeScript) app with a barcode scanner and camera integration, using React Context (not Redux) for auth state.                                                                                                                                                                                                                          |
-
-### ML services tier (real, independently deployed, not routed through the gateway)
-
-| Component                      | Details                                                                                                                                                       |
-| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Fraud detection**            | Isolation Forest, Random Forest, and a Keras autoencoder, with its own database access, a cache layer, and a Kafka producer for publishing detection results. |
-| **Credit scoring**             | A dedicated FastAPI service with its own model and API.                                                                                                       |
-| **Anomaly detection**          | Includes its own synthetic data generator for training.                                                                                                       |
-| **Churn prediction**           | Includes its own synthetic data generator for training.                                                                                                       |
-| **Transaction categorization** | Includes its own synthetic data generator for training.                                                                                                       |
-| **Recommendation service**     | A dedicated FastAPI service with its own model and API.                                                                                                       |
-| **Data analytics**             | A dedicated FastAPI service for analytics queries.                                                                                                            |
-
-Each of these runs as its own container in Docker Compose, on its own port, with a real FastAPI app and its own two-file test suite. None of the Java services currently call any of them.
-
-## Technology Stack
-
-| Area              | Technology                                                                              |
-| :---------------- | :-------------------------------------------------------------------------------------- |
-| Backend services  | Java 17, Spring Boot 3.2.0, Spring Cloud 2023.0.0, Maven (multi-module)                 |
-| Service discovery | Netflix Eureka                                                                          |
-| API Gateway       | Spring Cloud Gateway                                                                    |
-| Resilience        | Resilience4j (circuit breakers)                                                         |
-| Auth              | JJWT (JSON Web Tokens)                                                                  |
-| Data layer        | MySQL, Redis                                                                            |
-| Messaging         | Kafka (used by the fraud-detection service; no other service publishes to it)           |
-| ML services       | Python, FastAPI, scikit-learn (Isolation Forest, Random Forest), TensorFlow/Keras       |
-| API docs          | springdoc-openapi (Swagger UI on the gateway)                                           |
-| Web frontend      | React 18, JavaScript, Create React App, Material-UI, Framer Motion, axios               |
-| Mobile frontend   | React Native, Expo Router, TypeScript, React Context                                    |
-| Infrastructure    | Docker, Docker Compose, Kubernetes (with a Helm chart), Terraform (AWS), Ansible        |
-| CI/CD             | GitHub Actions                                                                          |
-| Testing           | JUnit and Spring Boot Test (Java services), pytest (ML services), Jest (web and mobile) |
+| Topic              | Summary                                                                                               |
+| :----------------- | :---------------------------------------------------------------------------------------------------- |
+| Deployment model   | Five Java services and seven ML services, each in its own container.                                  |
+| Public API         | The gateway exposes `/api/users`, `/api/payments`, and `/api/notifications`, resolved through Eureka. |
+| ML tier            | Independent FastAPI services. None of the Java services call them.                                    |
+| Service-to-service | The payment service calls the user and notification services through Feign clients with fallbacks.    |
+| Local stack        | `code/docker-compose.yml` runs MySQL, Redis, Zookeeper, Kafka, and every Java and ML service.         |
 
 ## Architecture
 
+```mermaid
+flowchart TD
+    web["web-frontend (React)"] --> gw
+    mobile["mobile-frontend (Expo)"] --> gw
+    gw["api-gateway (Spring Cloud Gateway)"]
+    gw --> user["user-service"]
+    gw --> pay["payment-service"]
+    gw --> notif["notification-service"]
+    pay --> user
+    pay --> notif
+    gw -. discovery .-> eureka["eureka-server"]
+    user --> stores[("MySQL, Redis")]
+    pay --> stores
+    clients["Direct API clients"] --> ml["ML services (FastAPI)"]
+    ml -->|"fraud detection"| infra[("MySQL, Redis, Kafka")]
 ```
-Clients
-  ├── web-frontend (React)               ── HTTP/JSON ──┐
-  └── mobile-frontend (React Native)     ── HTTP/JSON ──┤
-                                                        ▼
-API Gateway (Spring Cloud Gateway)
-  /api/users/**          -> user-service
-  /api/payments/**       -> payment-service
-  /api/notifications/**  -> notification-service
-  (routes resolved via Eureka; ML services are not routed here)
 
-Java microservices (Spring Boot, registered with Eureka)
-  user-service · payment-service (calls user-service) · notification-service
-  Data layer: MySQL, Redis
-
-ML services (Python / FastAPI, independent containers, called directly by port)
-  fraud-detection-service (publishes to Kafka) · credit-scoring-service
-  anomaly-detection-service · churn-prediction-service · categorization-service
-  recommendation-service · data-analytics-service
-```
+| Service                    | Local port | Responsibilities                                           |
+| :------------------------- | :--------- | :--------------------------------------------------------- |
+| Eureka server              | 8001       | Service registry                                           |
+| API gateway                | 8002       | Routing under `/api` and JWT checks                        |
+| User service               | 8003       | Registration, login, profile                               |
+| Payment service            | 8004       | Payments, payment methods, balance, payment requests       |
+| Notification service       | 8005       | Sending notifications                                      |
+| Fraud detection            | 9001       | Transaction analysis, risk scoring, review, and retraining |
+| Anomaly detection          | 9002       | Anomaly prediction                                         |
+| Churn prediction           | 9003       | Churn prediction                                           |
+| Recommendation             | 9004       | Recommendations                                            |
+| Transaction categorization | 9005       | Transaction categorization                                 |
+| Credit scoring             | 9006       | Credit risk prediction                                     |
+| Data analytics             | 9007       | User segmentation, transaction trends, geospatial patterns |
+| Web dashboard              | 3000       | React UI (`npm start`)                                     |
 
 See [docs/architecture.md](docs/architecture.md) for detail.
 
+## Project Structure
+
+| Path               | Purpose                                                                              |
+| :----------------- | :----------------------------------------------------------------------------------- |
+| `code/backend`     | Java services and the shared `common-module` (Maven multi-module)                    |
+| `code/ml-services` | Seven FastAPI services, plus `ml-common` for shared data generation                  |
+| `web-frontend`     | React (Create React App) dashboard                                                   |
+| `mobile-frontend`  | Expo Router app                                                                      |
+| `infrastructure`   | Docker Compose, a Helm chart, Terraform (AWS), Ansible, and monitoring configuration |
+| `scripts`          | Setup, build, run, test, and deployment scripts                                      |
+| `docs`             | Project documentation                                                                |
+| `.github`          | CI/CD workflow and its documentation                                                 |
+
+## Feature Status
+
+| Component                | Status and details                                                                                                                        |
+| :----------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Gateway and registry** | Eureka server, plus gateway routes that strip the `/api` prefix and load balance to the three business services.                          |
+| **User service**         | Registration, login, JWT issuance, and profile management, with rate limiting and audit logging.                                          |
+| **Payment service**      | Initiating and listing payments, payment methods, balance, and payment requests. There is no separate transaction service.                |
+| **Notification service** | Sends notifications through `/notifications/send`, with an email notification service.                                                    |
+| **Auth**                 | JWT signed with `JWT_SECRET`. A development-only placeholder is used when it is not set, so set it outside local development.             |
+| **Resilience**           | Resilience4j circuit breaker configuration and Feign fallbacks in the payment service.                                                    |
+| **Fraud detection**      | Random Forest, Isolation Forest, and a Keras autoencoder, with database persistence, caching, and Kafka publishing.                       |
+| **Other ML services**    | Credit scoring, anomaly detection, churn prediction, categorization, recommendations, and analytics, each with its own FastAPI app.       |
+| **Web dashboard**        | React (JavaScript) with Material-UI and Framer Motion, covering authentication, dashboard, payment, history, profile, and settings pages. |
+| **Mobile app**           | Expo Router (TypeScript) with QR code scanning through `expo-camera` and React Context for auth state.                                    |
+
+## Technology Stack
+
+| Area               | Technology                                                               |
+| :----------------- | :----------------------------------------------------------------------- |
+| Backend services   | Java 17, Spring Boot 3.2.0, Spring Cloud 2023.0.0, Maven                 |
+| Discovery, routing | Netflix Eureka, Spring Cloud Gateway                                     |
+| Resilience         | Resilience4j                                                             |
+| Auth               | JJWT (JSON Web Tokens)                                                   |
+| Data layer         | MySQL and Redis (local stack), PostgreSQL (infrastructure Compose files) |
+| Messaging          | Kafka (used by the fraud detection service)                              |
+| ML services        | Python 3.11, FastAPI, scikit-learn, TensorFlow/Keras, LightGBM           |
+| API docs           | springdoc-openapi on the user and payment services                       |
+| Web frontend       | React 18, Create React App, Material-UI, Framer Motion, axios            |
+| Mobile frontend    | React Native, Expo Router, TypeScript                                    |
+| Infrastructure     | Docker, Docker Compose, Kubernetes (Helm), Terraform, Ansible            |
+| Monitoring         | Prometheus, Grafana                                                      |
+| CI/CD              | GitHub Actions                                                           |
+| Testing            | JUnit and Spring Boot Test, pytest, Jest                                 |
+
 ## Installation and Setup
 
-Prerequisites: Java 17 and Maven, Node.js and npm, Python 3.11+, and Docker.
+Prerequisites: Java 17, Maven, Node.js 20+, Python 3.11, and Docker.
 
 ```bash
 git clone https://github.com/quantsingularity/PayNext.git
 cd PayNext
 
 # Java backend
-cd code/backend
-mvn clean install
-cd ../..
+(cd code/backend && mvn clean install)
 
-# ML services (each has its own requirements.txt)
-for svc in code/ml-services/*/; do
-  if [ -f "${svc}requirements.txt" ]; then
-    pip install -r "${svc}requirements.txt"
-  fi
-done
+# ML services (use one virtual environment per service to avoid version conflicts)
+cd code/ml-services/fraud-detection-service
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+deactivate
+cd ../../..
 
 # Web frontend
-cd web-frontend && npm install && cd ..
+(cd web-frontend && npm install --legacy-peer-deps)
 
 # Mobile frontend
-cd mobile-frontend && npm install && cd ..
+(cd mobile-frontend && npm install --legacy-peer-deps)
 ```
 
-Full, environment-specific instructions are in [docs/INSTALLATION.md](docs/INSTALLATION.md).
+Environment-specific instructions are in [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Running the Stack
 
 ```bash
-# Full local stack, including MySQL, Redis, Kafka, Zookeeper, and every
-# Java and ML service (from code/, Docker required)
+# Full local stack with Docker Compose (from code/)
 cd code
 docker compose up -d
 
-# Or run the Java services individually with the project script (from repo root)
-./scripts/paynext.sh build
-./scripts/paynext.sh start        # or: ./scripts/paynext.sh start payment-service
-./scripts/paynext.sh list         # PIDs and status
+# Alternative: train any missing ML models, then build and start (from code/)
+./run-all.sh
 
+# Alternative: run the Java services with Maven (from code/, after mvn clean install)
+docker compose up -d mysql redis
+../scripts/paynext.sh start        # or: ../scripts/paynext.sh start payment-service
+../scripts/paynext.sh list         # PIDs and status
+```
+
+```bash
 # Web dashboard (from web-frontend)
-npm start                          # http://localhost:3000
+npm start
 
 # Mobile app (from mobile-frontend)
 npm start                          # press w for web, a for Android, i for iOS
 ```
 
-**Access points:** Web dashboard at `http://localhost:3000`, API Gateway at `http://localhost:8080`, Swagger UI at `http://localhost:8080/swagger-ui.html`.
+| Access point                | URL                                     |
+| :-------------------------- | :-------------------------------------- |
+| Web dashboard               | `http://localhost:3000`                 |
+| API gateway                 | `http://localhost:8002`                 |
+| Swagger UI, user service    | `http://localhost:8003/swagger-ui.html` |
+| Swagger UI, payment service | `http://localhost:8004/swagger-ui.html` |
 
 See [docs/USAGE.md](docs/USAGE.md) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## API Surface
 
-Through the gateway, base URL `http://localhost:8080/api`. The ML services aren't behind the gateway; reach them on their own ports directly.
+Gateway base URL: `http://localhost:8002/api`. Login and registration are public; other `/api` routes require a JWT. Full request and response shapes are in [docs/API.md](docs/API.md).
 
-| Group         | Prefix               | Highlights                                                            |
-| :------------ | :------------------- | :-------------------------------------------------------------------- |
-| Users         | `/api/users`         | `register`, `login`, `me`, `profile` (get and update), `{id}`         |
-| Payments      | `/api/payments`      | create, list, `balance`, `methods` (list and add), `requests`, `{id}` |
-| Notifications | `/api/notifications` | `send`                                                                |
+| Service      | Endpoints                                                                         |
+| :----------- | :-------------------------------------------------------------------------------- |
+| User         | `/api/users/{register,login,me,profile}`, `/api/users/{id}`                       |
+| Payment      | `/api/payments`, `/api/payments/{balance,methods,requests}`, `/api/payments/{id}` |
+| Notification | `/api/notifications/send`                                                         |
 
-Full request and response shapes are in [docs/API.md](docs/API.md).
+ML services are called on their own ports, and each exposes `/health`.
+
+| Service (port)         | Endpoints                                                                                                                                      |
+| :--------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fraud detection (9001) | `/api/fraud-detection/{analyze,score,stats,high-risk,retrain}`, `/user/{user_id}/profile` and `/review/{transaction_id}` under the same prefix |
+| Anomaly (9002)         | `/predict_anomaly/`                                                                                                                            |
+| Churn (9003)           | `/predict_churn/`                                                                                                                              |
+| Recommendation (9004)  | `/get_recommendations/`                                                                                                                        |
+| Categorization (9005)  | `/categorize_transaction/`                                                                                                                     |
+| Credit scoring (9006)  | `/predict_credit_risk/`                                                                                                                        |
+| Data analytics (9007)  | `/analyze/user_segmentation/`, `/analyze/transaction_trends/`, `/analyze/geospatial_patterns/`                                                 |
 
 ## Testing
 
-```bash
-# Java services (from code/backend)
-mvn test
+| Suite       | Directory                 | Run locally        |
+| :---------- | :------------------------ | :----------------- |
+| Java        | `code/backend`            | `mvn test`         |
+| ML services | `code/ml-services/<name>` | `pytest tests/`    |
+| Web         | `web-frontend`            | `CI=true npm test` |
+| Mobile      | `mobile-frontend`         | `npm run test:ci`  |
 
-# A single ML service (from its own directory under code/ml-services)
-pytest
-
-# Web (from web-frontend)
-npm test
-
-# Mobile (from mobile-frontend)
-npm test
-
-# Everything, via the project script (from repo root)
-./scripts/run_all_tests.sh
-```
-
-Each Java service has its own JUnit test suite (2 files for api-gateway, notification-service, payment-service, and user-service; 1 file each for eureka-server and common-module). Each of the 7 ML services has its own 2-file pytest suite. The web dashboard has 15 test files; the mobile app has 2.
+Run each command from the directory shown. All four suites run in CI. See [CI/CD Pipeline](#cicd-pipeline).
 
 ## CI/CD Pipeline
 
-GitHub Actions (`.github/workflows/cicd.yml`) runs four jobs on push, pull request, and manual dispatch:
+GitHub Actions (`.github/workflows/cicd.yml`) runs on pushes and pull requests to `main` and `develop`, and on manual dispatch. Every job after the first depends on **Code Quality Checks**, so the other seven run in parallel once it passes.
 
-| Job                 | Depends on          | What it does                                                              |
-| :------------------ | :------------------ | :------------------------------------------------------------------------ |
-| Code Quality Checks | -                   | Formatter checks across the repository                                    |
-| Backend Build       | Code Quality Checks | `mvn clean install -DskipTests` and uploads the built JARs as an artifact |
-| Backend Tests       | Backend Build       | `mvn test` and publishes a JUnit test report                              |
-| Web Build           | Code Quality Checks | Builds the web frontend and uploads the build artifact (no test step)     |
+| #   | Job                           | Depends on          | What it does                                                                                                                         |
+| :-- | :---------------------------- | :------------------ | :----------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Code Quality Checks           | None                | Google Java Format dry run and a repository-wide Prettier check                                                                      |
+| 2   | Backend Test & Build          | Code Quality Checks | Maven install, JAR artifact upload, `mvn test`, and a JUnit report                                                                   |
+| 3   | ML Services Test & Validation | Code Quality Checks | Per-service virtual environment, byte-compile, data generator and FastAPI import checks, and pytest with coverage                    |
+| 4   | Web-Frontend Test & Build     | Code Quality Checks | `npm ci`, Jest tests, production build, and artifact upload                                                                          |
+| 5   | Mobile-Frontend Test & Build  | Code Quality Checks | `npm ci`, Jest tests (`test:ci`), Expo web export, and artifact upload                                                               |
+| 6   | Docs Validation               | Code Quality Checks | markdownlint, offline link and anchor checks, code block syntax checks, docs consistency checks, and an advisory external link check |
+| 7   | Infrastructure Validation     | Code Quality Checks | Terraform, Helm and kubeconform, Ansible, yamllint, Docker Compose, hadolint, frontend image build, and a hard-coded secret scan     |
+| 8   | Scripts Validation            | Code Quality Checks | ShellCheck, syntax and shebang checks, executable-bit checks, and `--help` smoke tests                                               |
 
-There is currently no CI job for the ML services or the mobile app.
+The step-by-step breakdown of each job is in [.github/readme/README.md](.github/readme/README.md).
 
 ## Documentation
 
@@ -258,4 +254,4 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
