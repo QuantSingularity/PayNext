@@ -124,22 +124,18 @@ output "addons" {
   value = {
     vpc_cni = {
       arn           = aws_eks_addon.vpc_cni.arn
-      status        = aws_eks_addon.vpc_cni.status
       addon_version = aws_eks_addon.vpc_cni.addon_version
     }
     coredns = {
       arn           = aws_eks_addon.coredns.arn
-      status        = aws_eks_addon.coredns.status
       addon_version = aws_eks_addon.coredns.addon_version
     }
     kube_proxy = {
       arn           = aws_eks_addon.kube_proxy.arn
-      status        = aws_eks_addon.kube_proxy.status
       addon_version = aws_eks_addon.kube_proxy.addon_version
     }
     ebs_csi_driver = {
       arn           = aws_eks_addon.ebs_csi_driver.arn
-      status        = aws_eks_addon.ebs_csi_driver.status
       addon_version = aws_eks_addon.ebs_csi_driver.addon_version
     }
   }
