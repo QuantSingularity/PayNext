@@ -1,0 +1,11 @@
+---
+- name: Deploy ML Services
+  hosts: ml_services
+  become: true
+  pre_tasks:
+    - name: Validate required environment variables
+      ansible.builtin.fail:
+        msg: "DB_PASSWORD environment variable must be set"
+      when: lookup('env', 'DB_PASSWORD') | length == 0
+  roles:
+    - role: ml-services

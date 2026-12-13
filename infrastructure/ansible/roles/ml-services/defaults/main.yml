@@ -1,0 +1,24 @@
+---
+ml_install_dir: /opt/paynext/ml
+ml_source_dir: "{{ playbook_dir }}/../../../code/ml-services/"
+
+# Address the services listen on. It must be reachable by the gateway and payment
+# hosts and must not be public, because the services have no authentication.
+ml_bind_address: "{{ ansible_host | default('127.0.0.1') }}"
+
+# Only these hosts may connect. Everything else is dropped by the firewall unit.
+ml_allowed_sources: >-
+  {{ (groups.get('api_gateway', []) + groups.get('payment_service', []))
+     | map('extract', hostvars, 'ansible_host') | list | unique }}
+
+ml_services:
+  - { name: fraud-detection-service, port: 9001 }
+  - { name: anomaly-detection-service, port: 9002 }
+  - { name: churn-prediction-service, port: 9003 }
+  - { name: recommendation-service, port: 9004 }
+  - { name: categorization-service, port: 9005 }
+  - { name: credit-scoring-service, port: 9006 }
+  - { name: data-analytics-service, port: 9007 }
+
+fraud_database_name: fraud_db
+fraud_review_amount: 10000

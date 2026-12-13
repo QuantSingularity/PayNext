@@ -38,13 +38,13 @@ If Code Quality Checks fails, none of the other seven jobs start.
 
 ## Job 1: Code Quality Checks
 
-| Stage                 | Control area      | Detail                                                                                                                                   |
-| :-------------------- | :---------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| Source integrity      | Checkout          | Standard repository checkout                                                                                                             |
-| Java runtime          | Standardization   | Temurin Java 17 with Google Java Format 1.17.0                                                                                           |
-| Java style            | Formatter dry run | Runs `--dry-run` on every `.java` file. It lists files that need formatting and fails on files it cannot parse, not on style differences |
-| Node runtime          | Standardization   | Node.js 20 with `prettier` and `prettier-plugin-solidity` installed globally                                                             |
-| Repository formatting | Prettier          | Checks `js`, `jsx`, `ts`, `tsx`, `json`, `html`, `css`, `md`, `sol`, `yml`, and `yaml` files                                             |
+| Stage                 | Control area     | Detail                                                                                        |
+| :-------------------- | :--------------- | :-------------------------------------------------------------------------------------------- |
+| Source integrity      | Checkout         | Standard repository checkout                                                                  |
+| Java runtime          | Standardization  | Temurin Java 17 with Google Java Format 1.17.0                                                |
+| Java style            | Formatting check | Fails if any `.java` file differs from Google Java Format (`--dry-run --set-exit-if-changed`) |
+| Node runtime          | Standardization  | Node.js 20 with `prettier` and `prettier-plugin-solidity` installed globally                  |
+| Repository formatting | Prettier         | Checks `js`, `jsx`, `ts`, `tsx`, `json`, `html`, `css`, `md`, `sol`, `yml`, and `yaml` files  |
 
 ## Job 2: Backend Test & Build
 
@@ -74,13 +74,13 @@ Every directory in `code/ml-services` with a `requirements.txt` is treated as a 
 
 ## Job 4: Web-Frontend Test & Build
 
-| Stage        | Control area   | Detail                                                                                      |
-| :----------- | :------------- | :------------------------------------------------------------------------------------------ |
-| Environment  | Node runtime   | Node.js 20 with npm caching keyed on `web-frontend/package-lock.json`                       |
-| Dependencies | Locked install | `npm ci --legacy-peer-deps`                                                                 |
-| Tests        | Jest           | `CI=true npm test`, including coverage thresholds from `package.json`                       |
-| Build        | Production     | `CI=false npm run build` (Create React App, output in `build/`)                             |
-| Reporting    | Artifact       | Uploads `frontend-dist` from `web-frontend/dist/`, which does not match the `build/` output |
+| Stage        | Control area   | Detail                                                                |
+| :----------- | :------------- | :-------------------------------------------------------------------- |
+| Environment  | Node runtime   | Node.js 20 with npm caching keyed on `web-frontend/package-lock.json` |
+| Dependencies | Locked install | `npm ci --legacy-peer-deps`                                           |
+| Tests        | Jest           | `CI=true npm test`, including coverage thresholds from `package.json` |
+| Build        | Production     | `CI=false npm run build` (Create React App, output in `build/`)       |
+| Reporting    | Artifact       | Uploads `frontend-dist` from `web-frontend/build/`, kept for 7 days   |
 
 ## Job 5: Mobile-Frontend Test & Build
 
@@ -140,7 +140,7 @@ Kubernetes schemas 1.28.0, kubeconform 0.8.0, Helm v3.16.4, hadolint 2.15.1, Ter
 | :--------------------- | :---------------------------- | :-------------------------------- | :-------- |
 | `paynext-backend-jars` | Backend Test & Build          | `**/target/*.jar`                 | 7 days    |
 | `ml-services-coverage` | ML Services Test & Validation | `code/ml-services/*/coverage.xml` | 30 days   |
-| `frontend-dist`        | Web-Frontend Test & Build     | `web-frontend/dist/`              | 7 days    |
+| `frontend-dist`        | Web-Frontend Test & Build     | `web-frontend/build/`             | 7 days    |
 | `mobile-web-dist`      | Mobile-Frontend Test & Build  | `mobile-frontend/dist/`           | 7 days    |
 
 ## Advisory Steps
@@ -155,7 +155,8 @@ These steps report problems without failing the pipeline (`continue-on-error: tr
 ## Reproducing the Checks Locally
 
 ```bash
-# Job 1: formatting (from the repository root)
+# Job 1: formatting (from the repository root, with the google-java-format 1.17.0 jar downloaded)
+git ls-files -z '*.java' | xargs -0 java -jar google-java-format-1.17.0-all-deps.jar --dry-run --set-exit-if-changed
 npm install -g prettier prettier-plugin-solidity
 prettier --plugin="$(npm root -g)/prettier-plugin-solidity/dist/index.js" \
   --check "**/*.{js,jsx,ts,tsx,json,html,css,md,sol,yml,yaml}"

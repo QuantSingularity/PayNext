@@ -91,13 +91,27 @@ export default function SendScreen() {
         memo: data.memo,
       });
       if (res.success && res.data) {
-        setLastTxId((res.data as any).transactionId);
+        const { transactionId, status } = res.data;
+        const amount = `$${data.amount.toFixed(2)}`;
         reset();
-        Alert.alert(
-          "✓ Payment Sent!",
-          `$${data.amount.toFixed(2)} sent to ${data.recipient} successfully.`,
-          [{ text: "Done", onPress: () => setLastTxId(null) }],
-        );
+        if (status === "DECLINED") {
+          Alert.alert(
+            "Payment Declined",
+            `${amount} to ${data.recipient} was declined and no money was sent.`,
+          );
+        } else if (status === "UNDER_REVIEW") {
+          Alert.alert(
+            "Payment Under Review",
+            `${amount} to ${data.recipient} is being checked. We will notify you.`,
+          );
+        } else {
+          setLastTxId(transactionId);
+          Alert.alert(
+            "✓ Payment Sent!",
+            `${amount} sent to ${data.recipient} successfully.`,
+            [{ text: "Done", onPress: () => setLastTxId(null) }],
+          );
+        }
       } else {
         Alert.alert(
           "Payment Failed",

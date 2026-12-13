@@ -76,6 +76,11 @@ public class UserController {
       return ResponseEntity.badRequest().body(Map.of("error", "Email address is already in use"));
     }
 
+    // Never trust these from the request: they would allow self-promotion to admin
+    // or overwriting an existing account.
+    user.setId(null);
+    user.setRole("ROLE_USER");
+
     try {
       User savedUser = userService.saveUser(user);
       return ResponseEntity.status(HttpStatus.CREATED).body(buildUserMap(savedUser));
@@ -97,7 +102,8 @@ public class UserController {
                   loginRequest.getUsername(), loginRequest.getPassword()));
       SecurityContextHolder.getContext().setAuthentication(authentication);
       UserDetails principal = (UserDetails) authentication.getPrincipal();
-      Long userId = (principal instanceof UserPrincipal) ? ((UserPrincipal) principal).getId() : null;
+      Long userId =
+          (principal instanceof UserPrincipal) ? ((UserPrincipal) principal).getId() : null;
       String jwt = jwtUtil.generateToken(principal, userId);
       User user = userService.findByUsername(principal.getUsername());
       return ResponseEntity.ok(new AuthResponse(jwt, buildUserMap(user)));
@@ -185,7 +191,8 @@ public class UserController {
     if (email != null && !email.isBlank()) {
       profile.setEmail(email);
     }
-    String phone = asString(body.containsKey("phoneNumber") ? body.get("phoneNumber") : body.get("phone"));
+    String phone =
+        asString(body.containsKey("phoneNumber") ? body.get("phoneNumber") : body.get("phone"));
     if (phone != null && !phone.isBlank()) {
       // Normalize to the entity's expected E.164-like format by stripping separators.
       profile.setPhoneNumber(phone.replaceAll("[^+0-9]", ""));
@@ -208,13 +215,28 @@ public class UserController {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<?> getUserById(@PathVariable Long id) {
+  public ResponseEntity<?> getUserById(@PathVariable Long id, Authentication authentication) {
+    if (!isSelfOrAdmin(authentication, id)) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Forbidden"));
+    }
     User user = userService.findById(id);
     if (user == null) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(Map.of("error", "User not found with id: " + id));
     }
     return ResponseEntity.ok(buildUserMap(user));
+  }
+
+  private static boolean isSelfOrAdmin(Authentication authentication, Long id) {
+    if (authentication == null) {
+      return false;
+    }
+    if (authentication.getPrincipal() instanceof UserPrincipal principal
+        && id.equals(principal.getId())) {
+      return true;
+    }
+    return authentication.getAuthorities().stream()
+        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
   }
 
   private Map<String, Object> buildUserMap(User user) {

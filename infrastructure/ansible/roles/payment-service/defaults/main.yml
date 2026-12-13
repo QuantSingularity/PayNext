@@ -1,0 +1,11 @@
+---
+# Fraud screening is on whenever the inventory has an ml_services host.
+ml_host: >-
+  {{ hostvars[groups['ml_services'][0]].ml_bind_address
+     | default(hostvars[groups['ml_services'][0]].ansible_host)
+     if groups.get('ml_services') else 'localhost' }}
+fraud_check_enabled: "{{ groups.get('ml_services', []) | length > 0 }}"
+categorization_enabled: "{{ groups.get('ml_services', []) | length > 0 }}"
+ml_fraud_url: "http://{{ ml_host }}:9001"
+ml_categorization_url: "http://{{ ml_host }}:9005"
+fraud_review_amount: 10000

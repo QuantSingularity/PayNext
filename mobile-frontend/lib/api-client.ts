@@ -65,7 +65,7 @@ export interface PayNextApi {
     recipient: string;
     amount: number;
     memo?: string;
-  }): Promise<ApiResponse<{ transactionId: string }>>;
+  }): Promise<ApiResponse<{ transactionId: string; status?: string }>>;
   requestPayment(data: {
     amount: number;
     memo?: string;
@@ -111,7 +111,9 @@ function toTransaction(p: BackendPayment): Transaction {
   const status: "completed" | "pending" | "failed" =
     rawStatus === "completed" || rawStatus === "success"
       ? "completed"
-      : rawStatus === "failed" || rawStatus === "error"
+      : rawStatus === "failed" ||
+          rawStatus === "error" ||
+          rawStatus === "declined"
         ? "failed"
         : "pending";
   return {
@@ -242,7 +244,7 @@ class ApiClient implements PayNextApi {
     recipient: string;
     amount: number;
     memo?: string;
-  }): Promise<ApiResponse<{ transactionId: string }>> {
+  }): Promise<ApiResponse<{ transactionId: string; status?: string }>> {
     const res = await this.request<BackendPayment>("/payments", {
       method: "POST",
       body: {
@@ -250,11 +252,16 @@ class ApiClient implements PayNextApi {
         amount: data.amount,
         description: data.memo,
         type: "debit",
-        status: "PENDING",
       },
     });
     if (res.success && res.data) {
-      return { success: true, data: { transactionId: String(res.data.id) } };
+      return {
+        success: true,
+        data: {
+          transactionId: String(res.data.id),
+          status: res.data.status,
+        },
+      };
     }
     return { success: false, error: res.error };
   }
@@ -427,7 +434,7 @@ class MockApiClient implements PayNextApi {
     recipient: string;
     amount: number;
     memo?: string;
-  }): Promise<ApiResponse<{ transactionId: string }>> {
+  }): Promise<ApiResponse<{ transactionId: string; status?: string }>> {
     await delay(400);
     if (!data.recipient || !(data.amount > 0)) {
       return {

@@ -22,6 +22,19 @@ This directory contains the Helm chart for deploying the PayNext microservice ap
 
 ### Installation
 
+0.  **Create the Secret** that the services read their credentials from:
+
+    ```bash
+    kubectl create namespace paynext
+    kubectl create secret generic paynext-secrets --namespace paynext \
+      --from-literal=jwt_secret=$(openssl rand -hex 32) \
+      --from-literal=db_username=paynext \
+      --from-literal=db_password=$(openssl rand -hex 24)
+    ```
+
+    Keep a copy of the values somewhere safe. Add `mail_username` and `mail_password`
+    to send notification emails.
+
 1.  **Review Configuration**: Customize the `values.yaml` file to match your deployment environment, particularly the Docker image tags and service ports.
 2.  **Install/Upgrade the Chart**:
 
@@ -32,6 +45,23 @@ This directory contains the Helm chart for deploying the PayNext microservice ap
     # Upgrade an existing release
     helm upgrade paynext ./kubernetes -f ./kubernetes/values.yaml --namespace paynext
     ```
+
+### Database
+
+By default the chart runs one PostgreSQL pod with a persistent volume. It has no
+replica and no backup. For production, use a managed server:
+
+```bash
+helm upgrade paynext ./kubernetes --namespace paynext \
+  --set database.bundled.enabled=false --set database.host=db.example.com
+```
+
+Create `user_service_db`, `payment_service_db` and `fraud_db` on that server first.
+
+### Network access
+
+The chart denies all traffic by default. The paths the application needs are listed
+in `templates/network/`; add a rule there for any new dependency.
 
 ### Configuration
 

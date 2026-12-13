@@ -29,9 +29,9 @@ public class JwtUtil {
   }
 
   /**
-   * Generate a token and, when a userId is provided, embed it as a "userId" claim so
-   * downstream services can scope data to the authenticated user without an extra
-   * lookup. The existing single-argument overload is preserved for compatibility.
+   * Generate a token and, when a userId is provided, embed it as a "userId" claim so downstream
+   * services can scope data to the authenticated user without an extra lookup. The existing
+   * single-argument overload is preserved for compatibility.
    */
   public String generateToken(UserDetails userDetails, Long userId) {
     Date now = new Date();

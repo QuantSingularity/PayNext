@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
+import { paymentService } from "../../services/api";
 import SendMoney from "../SendMoney";
 
 jest.mock("../../services/api", () => ({
-  simulateApiCall: jest.fn((data) => Promise.resolve({ data })),
+  paymentService: { sendMoney: jest.fn() },
 }));
 
 const MockSendMoney = () => (
@@ -60,5 +61,42 @@ describe("SendMoney Page", () => {
     expect(screen.getByText("Enter Amount")).toBeInTheDocument();
     expect(screen.getByText("Select Payment Method")).toBeInTheDocument();
     expect(screen.getByText("Review & Confirm")).toBeInTheDocument();
+  });
+
+  test.each([
+    ["PENDING", "Payment Successful!"],
+    ["UNDER_REVIEW", "Payment Under Review"],
+    ["DECLINED", "Payment Declined"],
+  ])("reports a %s payment as '%s'", async (status, title) => {
+    paymentService.sendMoney.mockResolvedValue({ id: 1, status });
+    render(<MockSendMoney />);
+    // The previous step stays mounted while it collapses, so wait until only
+    // the current step's button is left before clicking it.
+    const next = async (name) => {
+      await waitFor(
+        () => expect(screen.getAllByRole("button", { name })).toHaveLength(1),
+        { timeout: 3000 },
+      );
+      fireEvent.click(screen.getByRole("button", { name }));
+    };
+
+    fireEvent.click(screen.getByText("John Smith"));
+    await next(/Continue/i);
+    fireEvent.change(await screen.findByLabelText(/Amount/i), {
+      target: { value: "25" },
+    });
+    await next(/Continue/i);
+    // Payment method step, which has a default selection.
+    await screen.findByText("Visa ending in 4242", {}, { timeout: 3000 });
+    await next(/Continue/i);
+    await next(/^Send Money$/i);
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(paymentService.sendMoney).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipient: "john.smith@example.com",
+        amount: 25,
+      }),
+    );
   });
 });

@@ -57,6 +57,7 @@ class PaymentControllerTest {
         .perform(
             post("/payments")
                 .with(csrf())
+                .requestAttr("userId", 100L)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(testPayment)))
         .andExpect(status().isCreated())
@@ -65,7 +66,7 @@ class PaymentControllerTest {
   }
 
   @Test
-  @WithMockUser
+  @WithMockUser(roles = "ADMIN")
   void getAllPayments_shouldReturnList() throws Exception {
     Payment second = new Payment();
     second.setId(2L);
@@ -90,7 +91,8 @@ class PaymentControllerTest {
     when(paymentService.getPaymentById(1L)).thenReturn(testPayment);
 
     mockMvc
-        .perform(get("/payments/1").contentType(MediaType.APPLICATION_JSON))
+        .perform(
+            get("/payments/1").requestAttr("userId", 100L).contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.userId").value(testPayment.getUserId()));
   }
@@ -195,5 +197,21 @@ class PaymentControllerTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id").value(7))
         .andExpect(jsonPath("$.status").value("PENDING"));
+  }
+
+  @Test
+  @WithMockUser
+  void getPaymentById_whenOwnedByAnotherUser_shouldReturnNotFound() throws Exception {
+    when(paymentService.getPaymentById(1L)).thenReturn(testPayment);
+
+    mockMvc
+        .perform(get("/payments/1").requestAttr("userId", 200L))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  @WithMockUser
+  void getPayments_withoutUserId_shouldBeForbidden() throws Exception {
+    mockMvc.perform(get("/payments")).andExpect(status().isForbidden());
   }
 }

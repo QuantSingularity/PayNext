@@ -1,0 +1,38 @@
+# Managed by Ansible. Contains the database password.
+name: paynext-ml
+
+services:
+  db-init:
+    image: postgres:15-alpine
+    restart: "no"
+    environment:
+      PGHOST: {{ db_host | to_json }}
+      PGPORT: {{ db_port | string | to_json }}
+      PGUSER: {{ db_user | to_json }}
+      PGPASSWORD: {{ db_password | replace('$', '$$') | to_json }}
+    entrypoint: ["sh", "/ensure-databases.sh"]
+    command: [{{ fraud_database_name | to_json }}]
+    volumes:
+      - ./ensure-databases.sh:/ensure-databases.sh:ro
+{% for service in ml_services %}
+
+  {{ service.name }}:
+    build:
+      context: ./src
+      dockerfile: {{ service.name }}/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "{{ ml_bind_address }}:{{ service.port }}:{{ service.port }}"
+{% if service.name == 'fraud-detection-service' %}
+    environment:
+      DB_HOST: {{ db_host | to_json }}
+      DB_PORT: {{ db_port | string | to_json }}
+      DB_NAME: {{ fraud_database_name | to_json }}
+      DB_USERNAME: {{ db_user | to_json }}
+      DB_PASSWORD: {{ db_password | replace('$', '$$') | to_json }}
+      FRAUD_REVIEW_AMOUNT: {{ fraud_review_amount | string | to_json }}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+{% endif %}
+{% endfor %}

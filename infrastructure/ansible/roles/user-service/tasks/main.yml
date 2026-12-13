@@ -1,4 +1,12 @@
 ---
+- name: Refuse to deploy without a real JWT secret
+  ansible.builtin.assert:
+    that:
+      - jwt_secret | default('') | length >= 32
+      - jwt_secret != 'CHANGE_ME'
+    fail_msg: "Set JWT_SECRET to at least 32 characters, the same value for every service"
+    quiet: true
+
 - name: Create user-service directory
   ansible.builtin.file:
     path: "/opt/paynext/user-service"
@@ -24,6 +32,15 @@
   loop:
     - { key: "USER_SERVICE_PORT", value: "{{ service_port }}" }
     - { key: "EUREKA_SERVER_URL", value: "{{ eureka_server_url }}" }
+  notify: Restart user-service
+
+- name: Write the user-service secrets
+  ansible.builtin.template:
+    src: user-service.env.j2
+    dest: /etc/user-service.env
+    owner: root
+    group: root
+    mode: "0600"
   notify: Restart user-service
 
 - name: Deploy user-service systemd unit file

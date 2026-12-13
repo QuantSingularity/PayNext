@@ -27,8 +27,8 @@ public class SecurityConfig {
   @Autowired private JwtAuthenticationFilter jwtAuthenticationFilter;
 
   /**
-   * Returns 401 Unauthorized for unauthenticated requests to protected endpoints.
-   * Without this, Spring Security defaults to 403 Forbidden.
+   * Returns 401 Unauthorized for unauthenticated requests to protected endpoints. Without this,
+   * Spring Security defaults to 403 Forbidden.
    */
   @Bean
   public AuthenticationEntryPoint restAuthenticationEntryPoint() {
@@ -42,8 +42,7 @@ public class SecurityConfig {
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
     http.csrf(csrf -> csrf.disable())
-        .exceptionHandling(
-            ex -> ex.authenticationEntryPoint(restAuthenticationEntryPoint()))
+        .exceptionHandling(ex -> ex.authenticationEntryPoint(restAuthenticationEntryPoint()))
         .authorizeHttpRequests(
             auth ->
                 auth.requestMatchers(

@@ -1,15 +1,15 @@
 package com.fintech.userservice.filter;
 
+import com.fintech.common.util.JwtUtil;
 import com.fintech.userservice.model.User;
 import com.fintech.userservice.repository.UserRepository;
 import com.fintech.userservice.service.AuditService;
-import com.fintech.common.util.JwtUtil;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -144,4 +144,3 @@ public class AuditFilter extends OncePerRequestFilter {
         .replaceAll("(\"creditCard\"\\s*:\\s*\")([^\"]*)(\")", "$1***$3");
   }
 }
-

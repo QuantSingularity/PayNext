@@ -18,6 +18,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 @Slf4j
@@ -34,36 +37,66 @@ public class PaymentServiceImpl implements PaymentService {
 
   @Autowired private UserClient userClient;
 
+  @Autowired private RiskAssessmentService riskAssessmentService;
+
   @Override
   public Payment processPayment(Payment payment) {
-    if (payment.getPaymentDate() == null) {
-      payment.setPaymentDate(LocalDateTime.now());
+    if (payment.getAmount() == null || payment.getAmount().signum() <= 0) {
+      throw new IllegalArgumentException("Payment amount must be greater than zero");
     }
-    if (payment.getStatus() == null || payment.getStatus().isBlank()) {
-      payment.setStatus("PENDING");
-    }
+    // Server-controlled fields: a client must not overwrite a payment or choose its outcome.
+    payment.setId(null);
+    payment.setPaymentDate(LocalDateTime.now());
+    riskAssessmentService.assess(payment, paymentRepository.findByUserId(payment.getUserId()));
 
     Payment savedPayment = paymentRepository.save(payment);
+    notifyUser(savedPayment);
+    return savedPayment;
+  }
 
+  @Override
+  public Payment reviewPayment(Long id, boolean approved, String reviewer) {
+    Payment payment = paymentRepository.findById(id).orElse(null);
+    if (payment == null) {
+      return null;
+    }
+    if (!RiskAssessmentService.UNDER_REVIEW.equals(payment.getStatus())) {
+      throw new IllegalArgumentException("Only payments under review can be reviewed");
+    }
+    payment.setStatus(approved ? RiskAssessmentService.PENDING : RiskAssessmentService.DECLINED);
+    Payment saved = paymentRepository.save(payment);
+    riskAssessmentService.recordReview(saved, approved, reviewer);
+    notifyUser(saved);
+    return saved;
+  }
+
+  private void notifyUser(Payment payment) {
+    String subject = "PayNext - Payment Confirmation";
+    String outcome = " has been processed successfully.";
+    if (RiskAssessmentService.DECLINED.equals(payment.getStatus())) {
+      subject = "PayNext - Payment Declined";
+      outcome = " was declined.";
+    } else if (RiskAssessmentService.UNDER_REVIEW.equals(payment.getStatus())) {
+      subject = "PayNext - Payment Under Review";
+      outcome = " is being reviewed.";
+    }
     try {
-      String recipientEmail = resolveRecipientEmail(payment.getUserId());
       NotificationRequest notificationRequest =
           new NotificationRequest(
-              recipientEmail,
+              resolveRecipientEmail(payment.getUserId()),
               "Your payment of "
                   + payment.getAmount()
-                  + " has been processed successfully. Reference ID: "
-                  + savedPayment.getId());
-      notificationRequest.setSubject("PayNext - Payment Confirmation");
+                  + outcome
+                  + " Reference ID: "
+                  + payment.getId());
+      notificationRequest.setSubject(subject);
       notificationClient.sendNotification(notificationRequest);
     } catch (Exception e) {
       log.warn(
           "Failed to send payment notification for payment id {}: {}",
-          savedPayment.getId(),
+          payment.getId(),
           e.getMessage());
     }
-
-    return savedPayment;
   }
 
   @Override
@@ -92,6 +125,8 @@ public class PaymentServiceImpl implements PaymentService {
       return BigDecimal.ZERO;
     }
     return paymentRepository.findByUserId(userId).stream()
+        .filter(p -> !RiskAssessmentService.DECLINED.equals(p.getStatus()))
+        .filter(p -> !RiskAssessmentService.UNDER_REVIEW.equals(p.getStatus()))
         .map(Payment::getAmount)
         .filter(amount -> amount != null)
         .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -118,9 +153,17 @@ public class PaymentServiceImpl implements PaymentService {
     return paymentRequestRepository.save(request);
   }
 
+  /** The caller's token, which user-service requires in order to release an email address. */
+  private String currentAuthorization() {
+    RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+    return attributes instanceof ServletRequestAttributes servlet
+        ? servlet.getRequest().getHeader("Authorization")
+        : null;
+  }
+
   private String resolveRecipientEmail(Long userId) {
     try {
-      UserDTO user = userClient.getUserById(userId);
+      UserDTO user = userClient.getUserById(userId, currentAuthorization());
       if (user != null && user.getEmail() != null && !user.getEmail().isBlank()) {
         return user.getEmail();
       }

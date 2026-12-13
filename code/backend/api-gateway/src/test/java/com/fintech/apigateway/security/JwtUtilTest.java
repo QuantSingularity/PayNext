@@ -8,9 +8,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * Test for JwtUtil in API Gateway.
- * Note: API Gateway doesn't have its own JwtUtil class - it uses the common-module JwtUtil.
- * This test is disabled as the JWT validation logic is tested in the common-module.
+ * Test for JwtUtil in API Gateway. Note: API Gateway doesn't have its own JwtUtil class - it uses
+ * the common-module JwtUtil. This test is disabled as the JWT validation logic is tested in the
+ * common-module.
  */
 @ExtendWith(MockitoExtension.class)
 @Disabled("API Gateway uses common-module JwtUtil - no local JwtUtil class to test")

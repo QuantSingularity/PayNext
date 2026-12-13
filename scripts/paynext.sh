@@ -123,7 +123,7 @@ SERVICES=(
 )
 
 # Base directory where all services are located
-BASE_DIR="$(pwd)/backend"
+BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/code/backend"
 
 # Directory to store log files (Auditable)
 LOG_DIR="$BASE_DIR/logs"

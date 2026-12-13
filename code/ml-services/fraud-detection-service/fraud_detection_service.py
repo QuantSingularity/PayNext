@@ -41,6 +41,8 @@ _ML_W = 1.0 - (_VELOCITY_W + _BEHAVIORAL_W + _GEO_W + _DEVICE_W + _AMOUNT_W + _T
 _THRESHOLD_HIGH = float(os.getenv("FRAUD_THRESHOLD_HIGH", "0.6"))
 _THRESHOLD_CRITICAL = float(os.getenv("FRAUD_THRESHOLD_CRITICAL", "0.8"))
 
+# Amounts of at least this size are never auto-approved. Zero disables.
+_REVIEW_AMOUNT = float(os.getenv("FRAUD_REVIEW_AMOUNT", "10000"))
 _HIGH_RISK_COUNTRIES = set(os.getenv("HIGH_RISK_COUNTRIES", "XX,YY,ZZ").split(","))
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), "models")
@@ -451,6 +453,62 @@ def _generate_indicators(req: Dict, scores: Dict[str, float]) -> Dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
+# Profiles need some history first, or ordinary early payments look like anomalies.
+_MIN_PROFILE_HISTORY = 5
+_PROFILE_WINDOW = 100
+
+
+def _unique(values) -> list:
+    return sorted({v for v in values if v})
+
+
+def _update_profile(user_id: str, db: Session) -> None:
+    """
+    Rebuild the user's behavioural profile from their recent accepted transactions.
+    Declined and held transactions are left out so they cannot become "normal".
+    """
+    try:
+        rows = (
+            db.query(TransactionAnalysis)
+            .filter(
+                TransactionAnalysis.user_id == user_id,
+                TransactionAnalysis.fraud_status.in_(
+                    [FraudStatus.APPROVED, FraudStatus.FALSE_POSITIVE]
+                ),
+            )
+            .order_by(TransactionAnalysis.created_at.desc())
+            .limit(_PROFILE_WINDOW)
+            .all()
+        )
+        if len(rows) < _MIN_PROFILE_HISTORY:
+            return
+
+        profile = db.query(UserBehaviorProfile).filter_by(user_id=user_id).first()
+        if profile is None:
+            profile = UserBehaviorProfile(user_id=user_id)
+            db.add(profile)
+
+        amounts = [float(r.amount) for r in rows]
+        profile.avg_transaction_amount = sum(amounts) / len(amounts)
+        profile.max_transaction_amount = max(amounts)
+        profile.min_transaction_amount = min(amounts)
+        active_days = {r.created_at.date() for r in rows}
+        profile.daily_transaction_count = max(1, round(len(rows) / len(active_days)))
+        profile.total_transactions = len(rows)
+        profile.frequent_categories = _unique(r.merchant_category for r in rows)
+        profile.preferred_payment_methods = _unique(r.payment_method for r in rows)
+        profile.frequent_countries = _unique(r.location_country for r in rows)
+        profile.frequent_cities = _unique(r.location_city for r in rows)
+        profile.known_devices = _unique(r.device_fingerprint for r in rows)
+        profile.known_ip_addresses = _unique(r.ip_address for r in rows)
+        profile.last_transaction_date = max(r.created_at for r in rows)
+        db.commit()
+    except Exception as exc:
+        # The analysis is already saved, so a profile problem must not fail the request
+        db.rollback()
+        logger.warning("Could not update profile for user %s: %s", user_id, exc)
+
+
 def analyze_transaction(req: Dict[str, Any], db: Session) -> TransactionAnalysis:
     start_ms = int(time.time() * 1000)
     user_id = str(req["user_id"])
@@ -492,6 +550,15 @@ def analyze_transaction(req: Dict[str, Any], db: Session) -> TransactionAnalysis
     else:
         status = FraudStatus.APPROVED
 
+    # Held here as well as in payment-service, so a held amount never counts as
+    # accepted history in the user's profile.
+    if (
+        status == FraudStatus.APPROVED
+        and _REVIEW_AMOUNT > 0
+        and req["transaction_amount"] >= _REVIEW_AMOUNT
+    ):
+        status = FraudStatus.UNDER_REVIEW
+
     analysis = TransactionAnalysis(
         transaction_id=req["transaction_id"],
         user_id=user_id,
@@ -529,6 +596,8 @@ def analyze_transaction(req: Dict[str, Any], db: Session) -> TransactionAnalysis
     db.commit()
     db.refresh(analysis)
 
+    if status == FraudStatus.APPROVED:
+        _update_profile(user_id, db)
     cache.delete(cache.user_profile_key(user_id))
 
     kafka_producer.publish_analysis(

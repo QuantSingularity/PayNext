@@ -6,9 +6,11 @@ import com.fintech.paymentservice.model.PaymentRequest;
 import com.fintech.paymentservice.service.PaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
+import java.security.Principal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,9 +26,10 @@ public class PaymentController {
   public ResponseEntity<Payment> makePayment(
       @RequestBody Payment payment, HttpServletRequest request) {
     Long userId = currentUserId(request);
-    if (userId != null) {
-      payment.setUserId(userId);
+    if (userId == null) {
+      return new ResponseEntity<>(HttpStatus.FORBIDDEN);
     }
+    payment.setUserId(userId);
     Payment savedPayment = paymentService.processPayment(payment);
     return new ResponseEntity<>(savedPayment, HttpStatus.CREATED);
   }
@@ -34,9 +37,12 @@ public class PaymentController {
   @GetMapping
   public ResponseEntity<List<Payment>> getPayments(HttpServletRequest request) {
     Long userId = currentUserId(request);
-    List<Payment> payments =
-        userId != null ? paymentService.getPaymentsByUserId(userId) : paymentService.getAllPayments();
-    return new ResponseEntity<>(payments, HttpStatus.OK);
+    if (userId != null) {
+      return new ResponseEntity<>(paymentService.getPaymentsByUserId(userId), HttpStatus.OK);
+    }
+    return request.isUserInRole("ADMIN")
+        ? new ResponseEntity<>(paymentService.getAllPayments(), HttpStatus.OK)
+        : new ResponseEntity<>(HttpStatus.FORBIDDEN);
   }
 
   @GetMapping("/balance")
@@ -72,13 +78,25 @@ public class PaymentController {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<Payment> getPaymentById(@PathVariable Long id) {
+  public ResponseEntity<Payment> getPaymentById(@PathVariable Long id, HttpServletRequest request) {
     Payment payment = paymentService.getPaymentById(id);
-    if (payment != null) {
-      return new ResponseEntity<>(payment, HttpStatus.OK);
-    } else {
+    // Someone else's payment is reported as missing, so ids cannot be probed.
+    if (payment == null
+        || (!request.isUserInRole("ADMIN")
+            && !Objects.equals(payment.getUserId(), currentUserId(request)))) {
       return new ResponseEntity<>(HttpStatus.NOT_FOUND);
     }
+    return new ResponseEntity<>(payment, HttpStatus.OK);
+  }
+
+  /** Releases or declines a held payment. Restricted to ROLE_ADMIN in SecurityConfig. */
+  @PostMapping("/{id}/review")
+  public ResponseEntity<Payment> reviewPayment(
+      @PathVariable Long id, @RequestParam boolean approve, Principal principal) {
+    Payment payment = paymentService.reviewPayment(id, approve, principal.getName());
+    return payment != null
+        ? new ResponseEntity<>(payment, HttpStatus.OK)
+        : new ResponseEntity<>(HttpStatus.NOT_FOUND);
   }
 
   private Long currentUserId(HttpServletRequest request) {

@@ -8,19 +8,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.server.ServerWebExchange;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
 
 /**
- * Test for JwtAuthenticationEntryPoint.
- * Note: This test is disabled because it requires proper reactive WebFlux test setup.
- * To enable, ensure proper mock setup for ServerWebExchange and response.
+ * Test for JwtAuthenticationEntryPoint. Note: This test is disabled because it requires proper
+ * reactive WebFlux test setup. To enable, ensure proper mock setup for ServerWebExchange and
+ * response.
  */
 @ExtendWith(MockitoExtension.class)
-@Disabled("Requires proper reactive WebFlux test setup - enable when implementing full integration tests")
+@Disabled(
+    "Requires proper reactive WebFlux test setup - enable when implementing full integration tests")
 public class JwtAuthenticationEntryPointTest {
 
   @InjectMocks private JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;

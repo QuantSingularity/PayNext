@@ -1,4 +1,12 @@
 ---
+- name: Refuse to deploy without a real JWT secret
+  ansible.builtin.assert:
+    that:
+      - jwt_secret | default('') | length >= 32
+      - jwt_secret != 'CHANGE_ME'
+    fail_msg: "Set JWT_SECRET to at least 32 characters, the same value for every service"
+    quiet: true
+
 - name: Install API Gateway dependencies
   ansible.builtin.apt:
     name: "{{ item }}"
@@ -27,7 +35,7 @@
     dest: /opt/api-gateway/application.properties
     owner: root
     group: root
-    mode: "0644"
+    mode: "0600"
 - name: Configure systemd service for API Gateway
   ansible.builtin.template:
     src: api-gateway.service.j2

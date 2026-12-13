@@ -127,6 +127,28 @@ Process IDs stored in `backend/pids/`:
 cat backend/pids/payment-service.pid
 ```
 
+### audit_admins.sh
+
+Lists every account with more than customer access and can demote the ones you do not
+recognise. Run it once after upgrading: registration used to accept a role from the
+request.
+
+```bash
+# PostgreSQL from infrastructure/docker (changes nothing)
+PGPASSWORD="$DB_PASSWORD" ./scripts/audit_admins.sh --docker paynext-postgres
+
+# Keep two administrators and demote the rest
+PGPASSWORD="$DB_PASSWORD" ./scripts/audit_admins.sh --docker paynext-postgres \
+  --keep alice,bob --demote-others
+
+# MySQL from code/docker-compose.yml
+MYSQL_PWD=your-root-password ./scripts/audit_admins.sh --engine mysql \
+  --docker paynext-mysql
+```
+
+After demoting anyone, change `JWT_SECRET` and restart the gateway, user-service and
+payment-service, because tokens already issued keep their old role.
+
 ### manage-services.sh
 
 Advanced service management with health checks and restart capabilities.

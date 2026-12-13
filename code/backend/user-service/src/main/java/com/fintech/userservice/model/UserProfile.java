@@ -1,9 +1,9 @@
 package com.fintech.userservice.model;
 
-import java.time.LocalDateTime;
-import java.util.Set;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
+import java.time.LocalDateTime;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -82,10 +82,9 @@ public class UserProfile {
   private LocalDateTime updatedAt;
 
   /**
-   * Set createdAt and updatedAt before the entity is first persisted.
-   * Using @PrePersist is more reliable than field initializers, which run at
-   * object construction time and can give stale timestamps if the object is
-   * built well before it is saved.
+   * Set createdAt and updatedAt before the entity is first persisted. Using @PrePersist is more
+   * reliable than field initializers, which run at object construction time and can give stale
+   * timestamps if the object is built well before it is saved.
    */
   @PrePersist
   public void prePersist() {

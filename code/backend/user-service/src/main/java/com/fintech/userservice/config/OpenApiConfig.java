@@ -20,8 +20,7 @@ public class OpenApiConfig {
             new Info()
                 .title("PayNext User Service API")
                 .version("1.0.0")
-                .description(
-                    "Registration, authentication, current user, and profile management."))
+                .description("Registration, authentication, current user, and profile management."))
         .components(
             new Components()
                 .addSecuritySchemes(

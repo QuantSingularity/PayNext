@@ -1,8 +1,10 @@
 package com.fintech.paymentservice.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import jakarta.persistence.*;
 
 @Entity
 @Table(name = "payments")
@@ -29,6 +31,17 @@ public class Payment {
   @Column private String description;
 
   @Column private String type;
+
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  @Column
+  private String category;
+
+  // Fraud details stay server side so that scoring cannot be probed by clients.
+  @JsonIgnore @Column private String fraudStatus;
+
+  @JsonIgnore @Column private Double riskScore;
+
+  @JsonIgnore @Column private String fraudReference;
 
   public Payment() {}
 
@@ -101,6 +114,38 @@ public class Payment {
 
   public void setType(String type) {
     this.type = type;
+  }
+
+  public String getCategory() {
+    return category;
+  }
+
+  public void setCategory(String category) {
+    this.category = category;
+  }
+
+  public String getFraudStatus() {
+    return fraudStatus;
+  }
+
+  public void setFraudStatus(String fraudStatus) {
+    this.fraudStatus = fraudStatus;
+  }
+
+  public Double getRiskScore() {
+    return riskScore;
+  }
+
+  public void setRiskScore(Double riskScore) {
+    this.riskScore = riskScore;
+  }
+
+  public String getFraudReference() {
+    return fraudReference;
+  }
+
+  public void setFraudReference(String fraudReference) {
+    this.fraudReference = fraudReference;
   }
 
   @Override

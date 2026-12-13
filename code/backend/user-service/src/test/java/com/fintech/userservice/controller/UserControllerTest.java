@@ -24,7 +24,6 @@ import com.fintech.userservice.repository.UserRepository;
 import com.fintech.userservice.service.AuditService;
 import com.fintech.userservice.service.UserPrincipal;
 import com.fintech.userservice.service.UserService;
-import org.springframework.mail.javamail.JavaMailSender;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import java.util.Collections;
@@ -37,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -69,9 +69,9 @@ class UserControllerTest {
   @MockBean private UserDetailsService userDetailsService;
 
   /**
-   * JwtAuthenticationFilter is a @Component picked up by @WebMvcTest. We register a mock but
-   * must configure it to call chain.doFilter() so requests actually reach the controller.
-   * Without this, the mock absorbs all requests and returns empty 200 responses.
+   * JwtAuthenticationFilter is a @Component picked up by @WebMvcTest. We register a mock but must
+   * configure it to call chain.doFilter() so requests actually reach the controller. Without this,
+   * the mock absorbs all requests and returns empty 200 responses.
    */
   @MockBean private JwtAuthenticationFilter jwtAuthenticationFilter;
 
@@ -297,12 +297,14 @@ class UserControllerTest {
   // ── GetUser tests ──────────────────────────────────────────────────────────
 
   @Test
-  @WithMockUser
   void getUserById_whenFound_shouldReturnOk() throws Exception {
     when(userService.findById(1L)).thenReturn(testUser);
 
     mockMvc
-        .perform(get("/users/1").contentType(MediaType.APPLICATION_JSON))
+        .perform(
+            get("/users/1")
+                .with(authentication(principalAuth()))
+                .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(1))
         .andExpect(jsonPath("$.username").value("testuser"))
@@ -311,7 +313,7 @@ class UserControllerTest {
   }
 
   @Test
-  @WithMockUser
+  @WithMockUser(roles = "ADMIN")
   void getUserById_whenNotFound_shouldReturnNotFound() throws Exception {
     when(userService.findById(999L)).thenReturn(null);
 
@@ -326,6 +328,13 @@ class UserControllerTest {
     mockMvc
         .perform(get("/users/1").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void getUserById_whenAnotherUser_shouldReturnForbidden() throws Exception {
+    mockMvc
+        .perform(get("/users/2").with(authentication(principalAuth())))
+        .andExpect(status().isForbidden());
   }
 
   // ── Current user and profile tests ─────────────────────────────────────────

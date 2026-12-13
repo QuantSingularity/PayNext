@@ -301,14 +301,14 @@ Response:
 **Send Email Notification**
 
 ```bash
-curl -X POST http://localhost:8002/api/notifications/email \
+# Requires an administrator token
+curl -X POST http://localhost:8002/api/notifications/send \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "recipient": "user@example.com",
     "subject": "Payment Confirmation",
-    "body": "Your payment of $99.99 was successful",
-    "template": "payment_confirmation"
+    "message": "Your payment of $99.99 was successful"
   }'
 ```
 

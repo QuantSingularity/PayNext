@@ -16,9 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/**
- * Unit tests for UserServiceImpl - pure Mockito, no Spring context.
- */
+/** Unit tests for UserServiceImpl - pure Mockito, no Spring context. */
 @ExtendWith(MockitoExtension.class)
 class UserServiceImplTest {
 
@@ -44,11 +42,13 @@ class UserServiceImplTest {
   void saveUser_shouldEncodePasswordAndSave() {
     when(userRepository.existsByEmail(anyString())).thenReturn(false);
     when(passwordEncoder.encode("Password1@")).thenReturn("encodedPassword");
-    when(userRepository.save(any(User.class))).thenAnswer(inv -> {
-      User u = inv.getArgument(0);
-      u.setId(1L);
-      return u;
-    });
+    when(userRepository.save(any(User.class)))
+        .thenAnswer(
+            inv -> {
+              User u = inv.getArgument(0);
+              u.setId(1L);
+              return u;
+            });
 
     User saved = userService.saveUser(testUser);
 

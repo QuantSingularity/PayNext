@@ -16,6 +16,29 @@ global:
     rbac:
       enabled: true
 
+# Credentials are read from a Secret that you create before installing. It needs the
+# keys jwt_secret, db_username and db_password; mail_username and mail_password are
+# optional. See templates/_secrets.example.yaml.
+secrets:
+  existingSecret: paynext-secrets
+
+# PostgreSQL for the user, payment and fraud services. The bundled server is a
+# single replica without backups. For production, set bundled.enabled to false,
+# point host at a managed server and create user_service_db, payment_service_db
+# and fraud_db there.
+database:
+  host: postgres
+  port: 5432
+  bundled:
+    enabled: true
+    image: postgres:15-alpine
+    storageSize: 10Gi
+    storageClassName: ""
+
+mail:
+  host: smtp.gmail.com
+  port: 587
+
 image:
   repository: quantsingularity
   pullPolicy: IfNotPresent
@@ -58,6 +81,32 @@ services:
         - name: http
           port: 8002
           targetPort: 8002
+    env:
+      - name: SERVER_PORT
+        value: "8002"
+      - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: "http://eureka-server:8001/eureka"
+      - name: ML_FRAUD_URL
+        value: "http://fraud-detection-service:9001"
+      - name: ML_ANOMALY_URL
+        value: "http://anomaly-detection-service:9002"
+      - name: ML_CHURN_URL
+        value: "http://churn-prediction-service:9003"
+      - name: ML_RECOMMENDATION_URL
+        value: "http://recommendation-service:9004"
+      - name: ML_CATEGORIZATION_URL
+        value: "http://categorization-service:9005"
+      - name: ML_CREDIT_SCORING_URL
+        value: "http://credit-scoring-service:9006"
+      - name: ML_ANALYTICS_URL
+        value: "http://data-analytics-service:9007"
+      - name: JWT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: jwt_secret
+      - name: EUREKA_INSTANCE_PREFERIPADDRESS
+        value: "true"
     resources:
       requests:
         memory: "256Mi"
@@ -166,6 +215,29 @@ services:
         - name: http
           port: 8004
           targetPort: 8004
+    env:
+      - name: SERVER_PORT
+        value: "8004"
+      - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: "http://eureka-server:8001/eureka"
+      - name: EUREKA_INSTANCE_PREFERIPADDRESS
+        value: "true"
+      - name: MAIL_HOST
+        value: "{{ .Values.mail.host }}"
+      - name: MAIL_PORT
+        value: "{{ .Values.mail.port }}"
+      - name: MAIL_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: mail_username
+            optional: true
+      - name: MAIL_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: mail_password
+            optional: true
     resources:
       requests:
         memory: "256Mi"
@@ -202,6 +274,42 @@ services:
         - name: http
           port: 8003
           targetPort: 8003
+    env:
+      - name: SERVER_PORT
+        value: "8003"
+      - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: "http://eureka-server:8001/eureka"
+      - name: ML_FRAUD_URL
+        value: "http://fraud-detection-service:9001"
+      - name: ML_CATEGORIZATION_URL
+        value: "http://categorization-service:9005"
+      - name: FRAUD_CHECK_ENABLED
+        value: "true"
+      - name: FRAUD_FAIL_OPEN
+        value: "false"
+      - name: FRAUD_REVIEW_AMOUNT
+        value: "10000"
+      - name: SPRING_PROFILES_ACTIVE
+        value: "docker"
+      - name: SPRING_DATASOURCE_URL
+        value: "jdbc:postgresql://{{ .Values.database.host }}:{{ .Values.database.port }}/payment_service_db"
+      - name: SPRING_DATASOURCE_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: db_username
+      - name: SPRING_DATASOURCE_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: db_password
+      - name: JWT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: jwt_secret
+      - name: EUREKA_INSTANCE_PREFERIPADDRESS
+        value: "true"
     resources:
       requests:
         memory: "256Mi"
@@ -238,6 +346,48 @@ services:
         - name: http
           port: 8000
           targetPort: 8000
+    env:
+      - name: SERVER_PORT
+        value: "8000"
+      - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+        value: "http://eureka-server:8001/eureka"
+      - name: SPRING_PROFILES_ACTIVE
+        value: "docker"
+      - name: SPRING_DATASOURCE_URL
+        value: "jdbc:postgresql://{{ .Values.database.host }}:{{ .Values.database.port }}/user_service_db"
+      - name: SPRING_DATASOURCE_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: db_username
+      - name: SPRING_DATASOURCE_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: db_password
+      - name: JWT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: jwt_secret
+      - name: EUREKA_INSTANCE_PREFERIPADDRESS
+        value: "true"
+      - name: MAIL_HOST
+        value: "{{ .Values.mail.host }}"
+      - name: MAIL_PORT
+        value: "{{ .Values.mail.port }}"
+      - name: MAIL_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: mail_username
+            optional: true
+      - name: MAIL_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: mail_password
+            optional: true
     resources:
       requests:
         memory: "256Mi"
@@ -261,6 +411,278 @@ services:
       periodSeconds: 10
       timeoutSeconds: 5
       failureThreshold: 3
+
+  # ML services. Only the gateway and payment-service call them.
+  fraud-detection-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-fraud-detection-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9001
+          targetPort: 9001
+    env:
+      - name: DB_HOST
+        value: "{{ .Values.database.host }}"
+      - name: DB_PORT
+        value: "{{ .Values.database.port }}"
+      - name: DB_NAME
+        value: "fraud_db"
+      - name: DB_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: db_username
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: "{{ .Values.secrets.existingSecret }}"
+            key: db_password
+      - name: FRAUD_REVIEW_AMOUNT
+        value: "10000"
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1536Mi"
+        cpu: "1000m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9001
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9001
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+
+  anomaly-detection-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-anomaly-detection-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9002
+          targetPort: 9002
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9002
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9002
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+
+  churn-prediction-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-churn-prediction-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9003
+          targetPort: 9003
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9003
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9003
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+
+  recommendation-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-recommendation-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9004
+          targetPort: 9004
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9004
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9004
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+
+  categorization-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-categorization-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9005
+          targetPort: 9005
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9005
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9005
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+
+  credit-scoring-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-credit-scoring-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9006
+          targetPort: 9006
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9006
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9006
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+
+  data-analytics-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: quantsingularity/ml-data-analytics-service
+      tag: latest
+    service:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 9007
+          targetPort: 9007
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 9007
+      initialDelaySeconds: 60
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 9007
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
 
 # ==============================================================================
 # Backup Configuration

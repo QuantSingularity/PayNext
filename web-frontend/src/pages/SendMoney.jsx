@@ -34,7 +34,31 @@ import {
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatedElement } from "../components/AnimationComponents";
-import { simulateApiCall } from "../services/api";
+import { paymentService } from "../services/api";
+
+// What the user is told depends on how the backend screened the payment.
+const OUTCOMES = {
+  DECLINED: {
+    color: "error.main",
+    title: "Payment Declined",
+    message: (amount, name) =>
+      `Your payment of ${amount} to ${name} was declined. ` +
+      "No money was sent.",
+  },
+  UNDER_REVIEW: {
+    color: "warning.main",
+    title: "Payment Under Review",
+    message: (amount, name) =>
+      `Your payment of ${amount} to ${name} is being checked. ` +
+      "We will notify you of the outcome.",
+  },
+  DEFAULT: {
+    color: "success.main",
+    title: "Payment Successful!",
+    message: (amount, name) =>
+      `You have successfully sent ${amount} to ${name}.`,
+  },
+};
 
 const SendMoney = () => {
   const theme = useTheme();
@@ -43,7 +67,7 @@ const SendMoney = () => {
   const [activeStep, setActiveStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [result, setResult] = useState(null);
 
   const [formData, setFormData] = useState({
     recipient: "",
@@ -152,8 +176,13 @@ const SendMoney = () => {
     setError("");
 
     try {
-      await simulateApiCall({ success: true }, 1500);
-      setSuccess(true);
+      const payment = await paymentService.sendMoney({
+        recipient: formData.recipient.email,
+        amount: parseFloat(formData.amount),
+        description: formData.note,
+        type: "debit",
+      });
+      setResult(payment);
     } catch (err) {
       setError("Failed to process payment. Please try again.");
     } finally {
@@ -164,6 +193,8 @@ const SendMoney = () => {
   const handleSearchChange = (e) => {
     setSearchQuery(e.target.value);
   };
+
+  const outcome = OUTCOMES[result?.status] || OUTCOMES.DEFAULT;
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat("en-US", {
@@ -546,7 +577,7 @@ const SendMoney = () => {
         </Typography>
       </AnimatedElement>
 
-      {success ? (
+      {result ? (
         <AnimatedElement animation="scaleUp">
           <Paper
             elevation={2}
@@ -558,7 +589,7 @@ const SendMoney = () => {
           >
             <Avatar
               sx={{
-                bgcolor: "success.main",
+                bgcolor: outcome.color,
                 width: 80,
                 height: 80,
                 mx: "auto",
@@ -569,13 +600,14 @@ const SendMoney = () => {
             </Avatar>
 
             <Typography variant="h5" sx={{ fontWeight: "bold", mb: 2 }}>
-              Payment Successful!
+              {outcome.title}
             </Typography>
 
             <Typography variant="body1" sx={{ mb: 3 }}>
-              You have successfully sent{" "}
-              {formatCurrency(parseFloat(formData.amount))} to{" "}
-              {formData.recipient.name}.
+              {outcome.message(
+                formatCurrency(parseFloat(formData.amount)),
+                formData.recipient.name,
+              )}
             </Typography>
 
             <Box
@@ -593,7 +625,7 @@ const SendMoney = () => {
               <Button
                 variant="contained"
                 onClick={() => {
-                  setSuccess(false);
+                  setResult(null);
                   setActiveStep(0);
                   setFormData({
                     recipient: "",

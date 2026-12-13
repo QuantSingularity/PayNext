@@ -40,6 +40,11 @@ def train_categorization_model(data_path: str = _DEFAULT_DATA):
         logger.info("Synthetic categorization data saved to %s", data_path)
 
     df = pd.read_csv(data_path)
+    # SVC training grows faster than linearly with rows, and this grid search refits it
+    # many times. A capped sample keeps training short enough to run in an image build.
+    max_rows = int(os.getenv("CATEGORIZATION_MAX_ROWS", "5000"))
+    if len(df) > max_rows:
+        df = df.sample(n=max_rows, random_state=42)
 
     # Validate required columns exist
     required = {"merchant", "description", "category"}

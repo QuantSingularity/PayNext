@@ -1,4 +1,12 @@
 ---
+- name: Refuse to deploy without a real JWT secret
+  ansible.builtin.assert:
+    that:
+      - jwt_secret | default('') | length >= 32
+      - jwt_secret != 'CHANGE_ME'
+    fail_msg: "Set JWT_SECRET to at least 32 characters, the same value for every service"
+    quiet: true
+
 - name: Create payment-service directory
   ansible.builtin.file:
     path: "/opt/paynext/payment-service"

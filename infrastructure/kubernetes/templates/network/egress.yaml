@@ -1,0 +1,133 @@
+# default-deny-all blocks outgoing traffic too, so every needed path is listed here
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paynext-allow-dns-egress
+  namespace: {{ .Values.global.namespace | default "paynext" }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paynext-eureka-client-egress
+  namespace: {{ .Values.global.namespace | default "paynext" }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - user-service
+          - notification-service
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: eureka-server
+      ports:
+        - protocol: TCP
+          port: 8001
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paynext-database-egress
+  namespace: {{ .Values.global.namespace | default "paynext" }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - user-service
+          - payment-service
+          - fraud-detection-service
+  policyTypes:
+    - Egress
+  egress:
+{{- if .Values.database.bundled.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- else }}
+    - to: []
+      ports:
+        - protocol: TCP
+          port: {{ .Values.database.port }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paynext-mail-egress
+  namespace: {{ .Values.global.namespace | default "paynext" }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - user-service
+          - notification-service
+  policyTypes:
+    - Egress
+  egress:
+    - to: []
+      ports:
+        - protocol: TCP
+          port: {{ .Values.mail.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paynext-prometheus-egress
+  namespace: {{ .Values.global.namespace | default "paynext" }}
+spec:
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector: {}
+---
+# The frontend's nginx proxies /api to the gateway
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paynext-frontend-egress
+  namespace: {{ .Values.global.namespace | default "paynext" }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: fintech-payment-frontend
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8002

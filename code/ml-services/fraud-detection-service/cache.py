@@ -29,6 +29,7 @@ def _client():
         c = _redis.Redis(
             host=_REDIS_HOST,
             port=_REDIS_PORT,
+            password=os.getenv("REDIS_PASSWORD") or None,
             decode_responses=True,
             socket_connect_timeout=2,
             socket_timeout=2,

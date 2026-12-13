@@ -71,14 +71,14 @@ done
 
 # Component paths (relative to PROJECT_BASE_DIR)
 declare -A COMPONENT_DIRS=(
-  [payment-service]="backend/payment-service"
-  [user-service]="backend/user-service"
+  [payment-service]="code/backend/payment-service"
+  [user-service]="code/backend/user-service"
   [web-frontend]="web-frontend"
   [mobile-frontend]="mobile-frontend"
   # Add other services as needed
-  [eureka-server]="backend/eureka-server"
-  [api-gateway]="backend/api-gateway"
-  [notification-service]="backend/notification-service"
+  [eureka-server]="code/backend/eureka-server"
+  [api-gateway]="code/backend/api-gateway"
+  [notification-service]="code/backend/notification-service"
 )
 
 # Track failures and durations
@@ -115,7 +115,8 @@ run_tests() {
     # Determine test command based on build file (Robustness)
     if [[ -f "$fullpath/pom.xml" ]]; then
         # Maven project: run all tests (unit and integration)
-        cmd="mvn clean verify"
+        # Build from the parent POM so that common-module is compiled first
+        cmd="mvn -B -f ../pom.xml clean verify -pl $(basename "$fullpath") -am"
     elif [[ -f "$fullpath/build.gradle" ]]; then
         # Gradle project
         if [[ -x "$fullpath/gradlew" ]]; then
@@ -133,7 +134,12 @@ run_tests() {
         fi
         
         # Use a subshell to run install and test
-        cmd="$package_manager install && $package_manager test"
+        local test_cmd="CI=true $package_manager test"
+        # A "test" script may start watch mode, so prefer a dedicated CI script
+        if grep -q '"test:ci"' "$fullpath/package.json"; then
+            test_cmd="$package_manager run test:ci"
+        fi
+        cmd="$package_manager install --legacy-peer-deps && $test_cmd"
     else
         log WARNING "SKIP: No recognized build file (pom.xml, build.gradle, package.json) in $relpath"
         test_status["$name"]="SKIPPED"

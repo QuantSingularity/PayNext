@@ -9,10 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableScheduling
-@ComponentScan(basePackages = {
-        "com.fintech.userservice",
-        "com.fintech.common"
-})
+@ComponentScan(basePackages = {"com.fintech.userservice", "com.fintech.common"})
 public class UserServiceApplication {
   public static void main(String[] args) {
     SpringApplication.run(UserServiceApplication.class, args);

@@ -9,6 +9,8 @@ import java.util.List;
 public interface PaymentService {
   Payment processPayment(Payment payment);
 
+  Payment reviewPayment(Long id, boolean approved, String reviewer);
+
   List<Payment> getAllPayments();
 
   Payment getPaymentById(Long id);

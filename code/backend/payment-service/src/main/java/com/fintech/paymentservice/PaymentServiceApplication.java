@@ -9,10 +9,7 @@ import org.springframework.context.annotation.ComponentScan;
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableFeignClients
-@ComponentScan(basePackages = {
-    "com.fintech.paymentservice",
-    "com.fintech.common"
-})
+@ComponentScan(basePackages = {"com.fintech.paymentservice", "com.fintech.common"})
 public class PaymentServiceApplication {
   public static void main(String[] args) {
     SpringApplication.run(PaymentServiceApplication.class, args);

@@ -1,0 +1,6 @@
+---
+- name: Restart ML firewall
+  ansible.builtin.systemd:
+    name: ml-firewall
+    daemon_reload: true
+    state: restarted

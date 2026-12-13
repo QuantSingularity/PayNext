@@ -22,8 +22,6 @@ code/
 │   └── recommendation-service/      Port 9004 - KMeans + TF-IDF recommendations
 │
 ├── docker-compose.yml  Full stack (infrastructure + all services)
-├── scripts/
-│   └── init-db.sql     MySQL database initialisation
 └── run-all.sh          Train models → build Java → docker-compose up
 ```
 
@@ -105,4 +103,66 @@ pip install -r requirements.txt
 python <model_script>.py
 # Start API
 uvicorn <api_script>:app --host 0.0.0.0 --port <port>
+```
+
+## ML integration
+
+### Payments
+
+`payment-service` calls two ML services for every `POST /payments`:
+
+| Fraud result              | Payment status |
+| ------------------------- | -------------- |
+| `APPROVED`                | `PENDING`      |
+| `UNDER_REVIEW`            | `UNDER_REVIEW` |
+| `DECLINED`                | `DECLINED`     |
+| Fraud service unreachable | `UNDER_REVIEW` |
+
+Payments of 10,000 or more are held even if the model approves them, because the
+model is trained on synthetic data. Declined and held payments are left out of the balance. The categorization result
+is returned as `category`, and is `null` if that service is unavailable.
+
+An administrator releases or declines a held payment with
+`POST /api/payments/{id}/review?approve=true|false`.
+
+| Variable                 | Default | Effect                                        |
+| ------------------------ | ------- | --------------------------------------------- |
+| `FRAUD_CHECK_ENABLED`    | `true`  | Set `false` where the fraud service is absent |
+| `FRAUD_FAIL_OPEN`        | `false` | Set `true` to accept payments during outages  |
+| `CATEGORIZATION_ENABLED` | `true`  | Set `false` to skip categorization            |
+| `FRAUD_REVIEW_AMOUNT`    | `10000` | Hold payments of this size or more; `0` off   |
+
+### Gateway routes
+
+`/api/ml/{service}/{path}` forwards to `/{path}` on the service. For example,
+`/api/ml/anomaly/predict_anomaly/`. Fraud paths map to `/api/fraud-detection/{path}`.
+
+| Route                                                                | Access             |
+| -------------------------------------------------------------------- | ------------------ |
+| `/api/ml/categorization/**`, `/api/ml/*/health`                      | Any signed-in user |
+| `/api/ml/fraud/{stats,high-risk,user,review,retrain}`                | `ROLE_ADMIN`       |
+| `/api/ml/{anomaly,churn,recommendation,credit-scoring,analytics}/**` | `ROLE_ADMIN`       |
+| `/api/notifications/**`                                              | `ROLE_ADMIN`       |
+| Fraud `analyze` and `score`                                          | Not exposed        |
+
+Registration always creates `ROLE_USER`. To create an administrator, update the
+database and sign in again:
+
+```sql
+UPDATE user_db.users SET role = 'ROLE_ADMIN' WHERE username = 'your-user';
+```
+
+To find administrator accounts that nobody granted, run `./scripts/audit_admins.sh`
+from the repository root
+(see [docs/CLI.md](../docs/CLI.md)).
+
+## API contract check
+
+`tests/integration-smoke-test.py` checks that each path the web and mobile clients
+call maps through the gateway to a backend endpoint. It compares lists kept in the
+script, so it needs no running services, and the lists need updating when routes
+change.
+
+```bash
+python3 tests/integration-smoke-test.py
 ```

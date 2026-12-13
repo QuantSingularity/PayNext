@@ -43,10 +43,7 @@ public class EurekaServerApplicationTests {
 
     ResponseEntity<String> response =
         restTemplate.exchange(
-            "http://localhost:" + port + "/eureka/apps",
-            HttpMethod.GET,
-            entity,
-            String.class);
+            "http://localhost:" + port + "/eureka/apps", HttpMethod.GET, entity, String.class);
 
     // Eureka apps endpoint returns 200 with registered apps list
     assertEquals(HttpStatus.OK, response.getStatusCode());

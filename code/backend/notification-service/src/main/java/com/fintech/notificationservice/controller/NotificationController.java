@@ -20,7 +20,8 @@ public class NotificationController {
   }
 
   @PostMapping("/send")
-  public ResponseEntity<Void> sendNotification(@RequestBody NotificationRequest notificationRequest) {
+  public ResponseEntity<Void> sendNotification(
+      @RequestBody NotificationRequest notificationRequest) {
     try {
       notificationService.sendNotification(notificationRequest);
       return ResponseEntity.ok().build();

@@ -55,7 +55,8 @@ class NotificationControllerTest {
   @WithMockUser
   void sendNotification_whenServiceThrows_shouldReturnInternalServerError() throws Exception {
     doThrow(new RuntimeException("Mail server unavailable"))
-        .when(notificationService).sendNotification(any(NotificationRequest.class));
+        .when(notificationService)
+        .sendNotification(any(NotificationRequest.class));
 
     mockMvc
         .perform(

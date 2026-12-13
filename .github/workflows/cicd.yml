@@ -33,7 +33,7 @@ jobs:
         run: |
           echo "=== Running Google Java Format Check ==="
           find . -name "*.java" | while read -r file; do
-            java -jar "google-java-format-1.17.0-all-deps.jar" --dry-run "$file" || (echo "Format error in $file"; exit 1)
+            java -jar "google-java-format-1.17.0-all-deps.jar" --dry-run --set-exit-if-changed "$file" || (echo "Format error in $file"; exit 1)
           done
 
       - name: Set up Node.js
@@ -252,7 +252,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: frontend-dist
-          path: web-frontend/dist/
+          path: web-frontend/build/
           retention-days: 7
 
   # ============================================================

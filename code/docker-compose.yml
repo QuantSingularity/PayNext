@@ -19,7 +19,7 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD:-changeme}
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+      - ../scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     ports:
       - "3306:3306"
     healthcheck:
@@ -147,6 +147,13 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       SERVER_PORT: 8002
+      ML_FRAUD_URL: http://fraud-detection-service:9001
+      ML_ANOMALY_URL: http://anomaly-detection-service:9002
+      ML_CHURN_URL: http://churn-prediction-service:9003
+      ML_RECOMMENDATION_URL: http://recommendation-service:9004
+      ML_CATEGORIZATION_URL: http://categorization-service:9005
+      ML_CREDIT_SCORING_URL: http://credit-scoring-service:9006
+      ML_ANALYTICS_URL: http://data-analytics-service:9007
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8001/eureka/
       JWT_SECRET: ${JWT_SECRET:-defaultSecretKeyForDevelopmentOnlyNotForProduction123456789}
     depends_on:
@@ -182,6 +189,8 @@ services:
       SERVER_PORT: 8003
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8001/eureka/
       JWT_SECRET: ${JWT_SECRET:-defaultSecretKeyForDevelopmentOnlyNotForProduction123456789}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.MySQLDialect
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/user_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: paynext
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-changeme}
@@ -230,8 +239,15 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       SERVER_PORT: 8004
+      ML_FRAUD_URL: http://fraud-detection-service:9001
+      ML_CATEGORIZATION_URL: http://categorization-service:9005
+      FRAUD_CHECK_ENABLED: ${FRAUD_CHECK_ENABLED:-true}
+      FRAUD_FAIL_OPEN: ${FRAUD_FAIL_OPEN:-false}
+      FRAUD_REVIEW_AMOUNT: ${FRAUD_REVIEW_AMOUNT:-10000}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8001/eureka/
       JWT_SECRET: ${JWT_SECRET:-defaultSecretKeyForDevelopmentOnlyNotForProduction123456789}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.MySQLDialect
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/payment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: paynext
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-changeme}
@@ -303,9 +319,10 @@ services:
     container_name: paynext-fraud-detection-service
     restart: unless-stopped
     ports:
-      - "9001:9001"
+      - "127.0.0.1:9001:9001"
     environment:
       DB_URL: mysql+pymysql://paynext:${DB_PASSWORD:-changeme}@mysql:3306/fraud_db?charset=utf8mb4
+      FRAUD_REVIEW_AMOUNT: ${FRAUD_REVIEW_AMOUNT:-10000}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -322,7 +339,13 @@ services:
     volumes:
       - ml-models:/app/fraud-detection-service/models
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9001/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9001/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -337,13 +360,17 @@ services:
     container_name: paynext-anomaly-detection-service
     restart: unless-stopped
     ports:
-      - "9002:9002"
-    volumes:
-      - ml-models:/app/models
+      - "127.0.0.1:9002:9002"
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9002/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9002/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -358,13 +385,17 @@ services:
     container_name: paynext-churn-prediction-service
     restart: unless-stopped
     ports:
-      - "9003:9003"
-    volumes:
-      - ml-models:/app/models
+      - "127.0.0.1:9003:9003"
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9003/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9003/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -379,13 +410,17 @@ services:
     container_name: paynext-recommendation-service
     restart: unless-stopped
     ports:
-      - "9004:9004"
-    volumes:
-      - ml-models:/app/models
+      - "127.0.0.1:9004:9004"
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9004/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9004/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -400,13 +435,17 @@ services:
     container_name: paynext-categorization-service
     restart: unless-stopped
     ports:
-      - "9005:9005"
-    volumes:
-      - ml-models:/app/models
+      - "127.0.0.1:9005:9005"
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9005/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9005/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -421,13 +460,17 @@ services:
     container_name: paynext-credit-scoring-service
     restart: unless-stopped
     ports:
-      - "9006:9006"
-    volumes:
-      - ml-models:/app/models
+      - "127.0.0.1:9006:9006"
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9006/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9006/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -442,13 +485,17 @@ services:
     container_name: paynext-data-analytics-service
     restart: unless-stopped
     ports:
-      - "9007:9007"
-    volumes:
-      - ml-models:/app/models
+      - "127.0.0.1:9007:9007"
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9007/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9007/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3

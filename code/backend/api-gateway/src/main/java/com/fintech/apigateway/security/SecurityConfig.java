@@ -25,20 +25,22 @@ public class SecurityConfig {
 
   @Bean
   public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-    return http
-        .csrf(ServerHttpSecurity.CsrfSpec::disable)
+    return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
         .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-        .exceptionHandling(
-            ex -> ex.authenticationEntryPoint(jwtAuthenticationEntryPoint))
+        .exceptionHandling(ex -> ex.authenticationEntryPoint(jwtAuthenticationEntryPoint))
         .authorizeExchange(
             exchange ->
                 exchange
                     .pathMatchers(
-                        "/actuator/**",
-                        "/api/users/login",
-                        "/api/users/register",
-                        "/public/**")
+                        "/actuator/**", "/api/users/login", "/api/users/register", "/public/**")
                     .permitAll()
+                    .pathMatchers("/api/ml/*/health", "/api/ml/categorization/**")
+                    .authenticated()
+                    // Sending arbitrary messages is not a customer action.
+                    .pathMatchers("/api/notifications/**")
+                    .hasAuthority("ROLE_ADMIN")
+                    .pathMatchers("/api/ml/**")
+                    .hasAuthority("ROLE_ADMIN")
                     .anyExchange()
                     .authenticated())
         .addFilterAt(jwtAuthenticationFilter, SecurityWebFiltersOrder.AUTHENTICATION)

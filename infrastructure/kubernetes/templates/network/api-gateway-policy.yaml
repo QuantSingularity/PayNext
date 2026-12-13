@@ -52,6 +52,55 @@ spec:
         - protocol: TCP
           port: 8004
     - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: fraud-detection-service
+      ports:
+        - protocol: TCP
+          port: 9001
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: anomaly-detection-service
+      ports:
+        - protocol: TCP
+          port: 9002
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: churn-prediction-service
+      ports:
+        - protocol: TCP
+          port: 9003
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: recommendation-service
+      ports:
+        - protocol: TCP
+          port: 9004
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: categorization-service
+      ports:
+        - protocol: TCP
+          port: 9005
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: credit-scoring-service
+      ports:
+        - protocol: TCP
+          port: 9006
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: data-analytics-service
+      ports:
+        - protocol: TCP
+          port: 9007
+    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system

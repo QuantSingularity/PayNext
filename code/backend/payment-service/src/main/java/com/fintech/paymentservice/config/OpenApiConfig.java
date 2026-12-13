@@ -20,8 +20,7 @@ public class OpenApiConfig {
             new Info()
                 .title("PayNext Payment Service API")
                 .version("1.0.0")
-                .description(
-                    "Payments, balance, saved payment methods, and payment requests."))
+                .description("Payments, balance, saved payment methods, and payment requests."))
         .components(
             new Components()
                 .addSecuritySchemes(

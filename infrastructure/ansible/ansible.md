@@ -135,6 +135,29 @@ The `eureka-server` role is responsible for the Eureka server configuration and 
 
 These roles follow a similar structure to the `api-gateway` and `eureka-server` roles, with their own tasks, handlers, templates, and variables for deploying and configuring each service.
 
+### ML Services Role
+
+`roles/ml-services` builds the seven ML services with Docker Compose on the
+`ml_services` host, creates `fraud_db` if it is missing, and restricts their ports to
+the gateway and payment hosts. Deploy it, then redeploy the services that call it:
+
+```bash
+export DB_HOST=... DB_USER=... DB_PASSWORD=... JWT_SECRET=...
+ansible-playbook -i inventory/prod/prod_inventory.yaml playbooks/deploy-ml.yml
+ansible-playbook -i inventory/prod/prod_inventory.yaml playbooks/deploy-payment-service.yml
+```
+
+Before the first run:
+
+- Replace the example address of the `ml_services` host in your inventory. It must be
+  a private address; set `ml_bind_address` if it differs from `ansible_host`.
+- Give the host at least 4 GB of memory and several GB of disk for the image builds.
+- Use a database user that may create databases, or create `fraud_db` beforehand.
+
+Fraud screening in the payment service is on whenever the inventory has an
+`ml_services` host. `JWT_SECRET` needs at least 32 characters and must be the same
+for every service; the roles refuse to run without it.
+
 ## Ansible Configuration
 
 The `ansible.cfg` file contains the Ansible configuration for the PayNext project. This includes inventory paths, logging settings, and SSH options for the deployment.

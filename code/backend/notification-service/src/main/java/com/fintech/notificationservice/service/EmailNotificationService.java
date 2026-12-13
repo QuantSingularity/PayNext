@@ -37,14 +37,16 @@ public class EmailNotificationService implements NotificationService {
       return;
     }
 
-    if (notificationRequest.getProperties() != null && !notificationRequest.getProperties().isEmpty()) {
+    if (notificationRequest.getProperties() != null
+        && !notificationRequest.getProperties().isEmpty()) {
       sendHtmlNotification(notificationRequest, recipientEmail);
     } else {
       sendPlainTextNotification(notificationRequest, recipientEmail);
     }
   }
 
-  private void sendHtmlNotification(NotificationRequest notificationRequest, String recipientEmail) {
+  private void sendHtmlNotification(
+      NotificationRequest notificationRequest, String recipientEmail) {
     try {
       MimeMessage message = mailSender.createMimeMessage();
       MimeMessageHelper helper = new MimeMessageHelper(message, true);
@@ -68,7 +70,8 @@ public class EmailNotificationService implements NotificationService {
     }
   }
 
-  private void sendPlainTextNotification(NotificationRequest notificationRequest, String recipientEmail) {
+  private void sendPlainTextNotification(
+      NotificationRequest notificationRequest, String recipientEmail) {
     try {
       SimpleMailMessage message = new SimpleMailMessage();
       message.setTo(recipientEmail);

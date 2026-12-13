@@ -408,8 +408,8 @@ curl -X POST http://localhost:8002/api/transactions/1001/refund \
 | Property          | Value                           |
 | ----------------- | ------------------------------- |
 | **Method**        | POST                            |
-| **Path**          | `/api/notifications/email`      |
-| **Auth Required** | Yes                             |
+| **Path**          | `/api/notifications/send`       |
+| **Auth Required** | Yes (`ROLE_ADMIN`)              |
 | **Description**   | Send email notification to user |
 
 **Request Parameters**
@@ -417,21 +417,20 @@ curl -X POST http://localhost:8002/api/transactions/1001/refund \
 | Name      | Type   | Required? | Default | Description     | Example                       |
 | --------- | ------ | --------- | ------- | --------------- | ----------------------------- |
 | recipient | string | Yes       | -       | Recipient email | "user@example.com"            |
-| subject   | string | Yes       | -       | Email subject   | "Payment Confirmation"        |
-| body      | string | Yes       | -       | Email body      | "Your payment was successful" |
-| template  | string | No        | -       | Template name   | "payment_confirmation"        |
+| message   | string | Yes       | -       | Email body      | "Your payment was successful" |
+| subject   | string | No        | -       | Email subject   | "Payment Confirmation"        |
 
 **Example Request**
 
 ```bash
-curl -X POST http://localhost:8002/api/notifications/email \
+# Requires an administrator token
+curl -X POST http://localhost:8002/api/notifications/send \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "recipient": "user@example.com",
     "subject": "Payment Confirmation",
-    "body": "Your payment of $99.99 was successful",
-    "template": "payment_confirmation"
+    "message": "Your payment of $99.99 was successful"
   }'
 ```
 
@@ -657,7 +656,8 @@ service at `/swagger-ui.html` (`/v3/api-docs` for the raw OpenAPI JSON).
 
 All client traffic uses the `/api` prefix at the gateway, which strips `/api` and routes
 `/api/users/**` to user-service, `/api/payments/**` to payment-service, and
-`/api/notifications/**` to notification-service. Protected endpoints require
+`/api/notifications/**` (administrators only) to notification-service, and
+`/api/ml/**` to the ML services. Protected endpoints require
 `Authorization: Bearer <token>` from `POST /api/users/login`. The token carries a
 `userId` claim that payment-service uses to scope data to the caller.
 
@@ -674,15 +674,21 @@ All client traffic uses the `/api` prefix at the gateway, which strips `/api` an
 - `PUT /api/users/profile` (auth): accepts any subset of `name` (split into first/last)
   or `firstName`/`lastName`, `email`, `phone` or `phoneNumber`, `address`, `city`,
   `postalCode`, `country`. Returns the updated profile.
-- `GET /api/users/{id}` (auth): 200 `{id, username, name, email, role}` or 404.
+- `GET /api/users/{id}` (own account or admin): 200 `{id, username, name, email, role}`,
+  403 or 404.
 
 ## Payment service
 
-A payment is `{id, userId, amount, paymentDate, status, recipient, description, type}`.
+A payment is
+`{id, userId, amount, paymentDate, status, recipient, description, type, category}`.
+`status` is `PENDING`, `UNDER_REVIEW` or `DECLINED`.
 
 - `POST /api/payments` (auth): `{amount, recipient?, description?, type?}` to 201 payment.
 - `GET /api/payments` (auth): array of the caller's payments.
-- `GET /api/payments/{id}` (auth): a payment by numeric id, or 404.
+- `GET /api/payments/{id}` (auth): one of the caller's payments (any payment for an
+  administrator), or 404.
+- `POST /api/payments/{id}/review?approve=true|false` (admin): releases or declines a
+  held payment.
 - `GET /api/payments/balance` (auth): 200 `{balance, currency}`.
 - `GET /api/payments/methods` (auth): array of
   `{id, userId, type, provider, last4, label, default, createdAt}`.
@@ -692,8 +698,15 @@ A payment is `{id, userId, amount, paymentDate, status, recipient, description, 
 
 ## Notification service
 
-- `POST /api/notifications/send`: `{to, message, subject?}`. Used service to service
-  after a payment is processed.
+- `POST /api/notifications/send` (admin through the gateway): `{recipient, message, subject?}`.
+  The payment service calls it directly after a payment.
+
+## ML routes
+
+`/api/ml/{service}/{path}` forwards to `/{path}` on the service; fraud paths map to
+`/api/fraud-detection/{path}`. `categorization` and every `health` path need a
+signed-in user, all other ML routes need an administrator, and fraud `analyze` and
+`score` are not exposed.
 
 ## Status codes
 

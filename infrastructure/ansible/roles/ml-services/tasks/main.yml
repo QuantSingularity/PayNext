@@ -1,0 +1,87 @@
+---
+- name: Check that the database settings are present
+  ansible.builtin.assert:
+    that:
+      - db_host | default('') | length > 0
+      - db_user | default('') | length > 0
+      - db_password | default('') | length > 0
+    fail_msg: "Set DB_HOST, DB_USER and DB_PASSWORD for this environment"
+
+- name: Install Docker
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+      - iptables
+    state: present
+    update_cache: true
+
+- name: Start Docker
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Create the ML directories
+  ansible.builtin.file:
+    path: "{{ ml_install_dir }}/src"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Copy the ML service sources
+  ansible.builtin.copy:
+    src: "{{ ml_source_dir }}"
+    dest: "{{ ml_install_dir }}/src/"
+    mode: preserve
+
+- name: Copy the database creation script
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../docker/ensure-databases.sh"
+    dest: "{{ ml_install_dir }}/ensure-databases.sh"
+    mode: "0755"
+
+- name: Write the Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ ml_install_dir }}/docker-compose.yml"
+    mode: "0600"
+  no_log: true
+
+- name: Write the firewall script
+  ansible.builtin.template:
+    src: ml-firewall.sh.j2
+    dest: "{{ ml_install_dir }}/ml-firewall.sh"
+    mode: "0755"
+  notify: Restart ML firewall
+
+- name: Write the firewall unit
+  ansible.builtin.template:
+    src: ml-firewall.service.j2
+    dest: /etc/systemd/system/ml-firewall.service
+    mode: "0644"
+  notify: Restart ML firewall
+
+# Before the containers start, so the ports are never open
+- name: Enable the firewall
+  ansible.builtin.systemd:
+    name: ml-firewall
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Build and start the ML services
+  community.docker.docker_compose_v2:
+    project_src: "{{ ml_install_dir }}"
+    build: always
+    state: present
+
+- name: Wait for every service to answer
+  ansible.builtin.uri:
+    url: "http://{{ ml_bind_address }}:{{ item.port }}/health"
+  register: ml_health
+  retries: 30
+  delay: 10
+  until: ml_health.status == 200
+  loop: "{{ ml_services }}"

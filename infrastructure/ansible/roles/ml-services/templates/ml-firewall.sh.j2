@@ -1,0 +1,21 @@
+#!/bin/sh
+# Managed by Ansible. Docker publishes ports around ufw, so the restriction has to
+# live in the DOCKER-USER chain.
+set -eu
+
+CHAIN=PAYNEXT-ML
+PORTS="{{ ml_services | map(attribute='port') | join(',') }}"
+
+iptables -N "$CHAIN" 2>/dev/null || iptables -F "$CHAIN"
+{% for source in ml_allowed_sources %}
+iptables -A "$CHAIN" -s {{ source }} -j RETURN
+{% endfor %}
+iptables -A "$CHAIN" -s 127.0.0.0/8 -j RETURN
+# Traffic that starts inside the containers, matched by interface because an
+# address range would also admit hosts on a 172.16.0.0/12 private network
+iptables -A "$CHAIN" -i docker0 -j RETURN
+iptables -A "$CHAIN" -i br+ -j RETURN
+iptables -A "$CHAIN" -j DROP
+
+iptables -C DOCKER-USER -p tcp -m multiport --dports "$PORTS" -j "$CHAIN" 2>/dev/null ||
+  iptables -I DOCKER-USER -p tcp -m multiport --dports "$PORTS" -j "$CHAIN"

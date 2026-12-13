@@ -1,9 +1,9 @@
 package com.fintech.userservice.service;
 
 import com.fintech.userservice.model.AuditLog;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.List;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 

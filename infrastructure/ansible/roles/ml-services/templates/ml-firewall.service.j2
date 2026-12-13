@@ -1,0 +1,13 @@
+[Unit]
+Description=Restrict access to the PayNext ML services
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart={{ ml_install_dir }}/ml-firewall.sh
+
+[Install]
+WantedBy=docker.service

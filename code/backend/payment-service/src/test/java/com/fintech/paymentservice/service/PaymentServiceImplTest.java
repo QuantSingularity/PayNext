@@ -36,6 +36,7 @@ class PaymentServiceImplTest {
   @Mock private PaymentRequestRepository paymentRequestRepository;
   @Mock private NotificationClient notificationClient;
   @Mock private UserClient userClient;
+  @Mock private RiskAssessmentService riskAssessmentService;
 
   @InjectMocks private PaymentServiceImpl paymentService;
 
@@ -52,12 +53,14 @@ class PaymentServiceImplTest {
 
   @Test
   void processPayment_shouldSaveAndNotify() {
-    when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
-      Payment p = inv.getArgument(0);
-      p.setId(1L);
-      return p;
-    });
-    when(userClient.getUserById(anyLong()))
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            inv -> {
+              Payment p = inv.getArgument(0);
+              p.setId(1L);
+              return p;
+            });
+    when(userClient.getUserById(anyLong(), any()))
         .thenReturn(new UserDTO(100L, "Test User", "user@example.com"));
     when(notificationClient.sendNotification(any(NotificationRequest.class)))
         .thenReturn(ResponseEntity.ok().build());
@@ -75,7 +78,7 @@ class PaymentServiceImplTest {
   void processPayment_withNullDate_shouldDefaultDate() {
     testPayment.setPaymentDate(null);
     when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-    when(userClient.getUserById(anyLong()))
+    when(userClient.getUserById(anyLong(), any()))
         .thenReturn(new UserDTO(100L, "Test User", "user@example.com"));
     when(notificationClient.sendNotification(any())).thenReturn(ResponseEntity.ok().build());
 
@@ -86,12 +89,14 @@ class PaymentServiceImplTest {
 
   @Test
   void processPayment_whenNotificationFails_shouldStillReturnPayment() {
-    when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
-      Payment p = inv.getArgument(0);
-      p.setId(1L);
-      return p;
-    });
-    when(userClient.getUserById(anyLong()))
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            inv -> {
+              Payment p = inv.getArgument(0);
+              p.setId(1L);
+              return p;
+            });
+    when(userClient.getUserById(anyLong(), any()))
         .thenReturn(new UserDTO(100L, "Test User", "user@example.com"));
     when(notificationClient.sendNotification(any()))
         .thenThrow(new RuntimeException("Notification unavailable"));
@@ -104,12 +109,14 @@ class PaymentServiceImplTest {
 
   @Test
   void processPayment_whenUserServiceFails_shouldStillNotify() {
-    when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
-      Payment p = inv.getArgument(0);
-      p.setId(1L);
-      return p;
-    });
-    when(userClient.getUserById(anyLong()))
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            inv -> {
+              Payment p = inv.getArgument(0);
+              p.setId(1L);
+              return p;
+            });
+    when(userClient.getUserById(anyLong(), any()))
         .thenThrow(new RuntimeException("User service down"));
     when(notificationClient.sendNotification(any())).thenReturn(ResponseEntity.ok().build());
 
@@ -220,5 +227,51 @@ class PaymentServiceImplTest {
     assertEquals(100L, saved.getUserId());
     assertEquals("PENDING", saved.getStatus());
     verify(paymentRequestRepository).save(request);
+  }
+
+  @Test
+  void processPayment_shouldRejectNonPositiveAmount() {
+    testPayment.setAmount(new BigDecimal("-5.00"));
+
+    assertThrows(IllegalArgumentException.class, () -> paymentService.processPayment(testPayment));
+    verify(paymentRepository, never()).save(any(Payment.class));
+  }
+
+  @Test
+  void processPayment_shouldIgnoreClientSuppliedId() {
+    testPayment.setId(42L);
+    when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    assertNull(paymentService.processPayment(testPayment).getId());
+  }
+
+  @Test
+  void getBalanceForUser_shouldExcludeDeclinedAndHeldPayments() {
+    Payment declined = new Payment(100L, new BigDecimal("50.00"), LocalDateTime.now(), "DECLINED");
+    Payment held = new Payment(100L, new BigDecimal("70.00"), LocalDateTime.now(), "UNDER_REVIEW");
+    when(paymentRepository.findByUserId(100L))
+        .thenReturn(Arrays.asList(testPayment, declined, held));
+
+    assertEquals(0, new BigDecimal("100.00").compareTo(paymentService.getBalanceForUser(100L)));
+  }
+
+  @Test
+  void reviewPayment_whenApproved_shouldReleaseAndRecord() {
+    testPayment.setStatus("UNDER_REVIEW");
+    when(paymentRepository.findById(1L)).thenReturn(Optional.of(testPayment));
+    when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Payment result = paymentService.reviewPayment(1L, true, "analyst");
+
+    assertEquals("PENDING", result.getStatus());
+    verify(riskAssessmentService).recordReview(testPayment, true, "analyst");
+  }
+
+  @Test
+  void reviewPayment_whenNotUnderReview_shouldThrow() {
+    when(paymentRepository.findById(1L)).thenReturn(Optional.of(testPayment));
+
+    assertThrows(
+        IllegalArgumentException.class, () -> paymentService.reviewPayment(1L, true, "analyst"));
   }
 }

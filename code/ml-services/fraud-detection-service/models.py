@@ -21,6 +21,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase
 
 
+# SQLite (local dev) only auto-increments INTEGER primary keys.
+_PK = BigInteger().with_variant(Integer, "sqlite")
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -49,7 +53,7 @@ class TransactionAnalysis(Base):
 
     __tablename__ = "transaction_analyses"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(_PK, primary_key=True, autoincrement=True)
     transaction_id = Column(String(255), nullable=False, unique=True, index=True)
     user_id = Column(String(255), nullable=False, index=True)
 
@@ -126,7 +130,7 @@ class UserBehaviorProfile(Base):
 
     __tablename__ = "user_behavior_profiles"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(_PK, primary_key=True, autoincrement=True)
     user_id = Column(String(255), nullable=False, unique=True, index=True)
 
     # Amount statistics

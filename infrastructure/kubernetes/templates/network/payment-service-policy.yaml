@@ -30,6 +30,27 @@ spec:
       ports:
         - protocol: TCP
           port: 8004
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: user-service
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: fraud-detection-service
+      ports:
+        - protocol: TCP
+          port: 9001
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: categorization-service
+      ports:
+        - protocol: TCP
+          port: 9005
     - to: []
       ports:
         - protocol: TCP

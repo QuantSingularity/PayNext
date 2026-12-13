@@ -17,9 +17,8 @@ public interface OTPService {
   OTPVerification resendOTP(Long userId, OTPVerification.OTPType type);
 
   /**
-   * Clean up expired OTPs.
-   * NOTE: @Scheduled is intentionally on the implementation only -
-   * Spring proxies require scheduling annotations on the concrete class.
+   * Clean up expired OTPs. NOTE: @Scheduled is intentionally on the implementation only - Spring
+   * proxies require scheduling annotations on the concrete class.
    */
   void cleanupExpiredOTPs();
 }

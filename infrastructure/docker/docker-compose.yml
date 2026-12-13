@@ -36,6 +36,28 @@ services:
       retries: 5
       start_period: 20s
 
+  # Runs once on every "up" and creates databases missing from an existing volume
+  db-init:
+    image: postgres:15-alpine
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: paynext
+      PGPASSWORD: ${DB_PASSWORD}
+    entrypoint: ["sh", "/ensure-databases.sh"]
+    command:
+      - user_service_db
+      - payment_service_db
+      - notification_service_db
+      - fraud_db
+    volumes:
+      - ./ensure-databases.sh:/ensure-databases.sh:ro
+    networks:
+      - paynext-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     container_name: paynext-redis
@@ -98,6 +120,8 @@ services:
     ports:
       - "8000:8000"
     depends_on:
+      db-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       eureka-server:
@@ -128,11 +152,18 @@ services:
       SPRING_REDIS_HOST: redis
       SPRING_REDIS_PORT: 6379
       SPRING_REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ML_FRAUD_URL: http://fraud-detection-service:9001
+      ML_CATEGORIZATION_URL: http://categorization-service:9005
+      FRAUD_CHECK_ENABLED: ${FRAUD_CHECK_ENABLED:-true}
+      FRAUD_FAIL_OPEN: ${FRAUD_FAIL_OPEN:-false}
+      FRAUD_REVIEW_AMOUNT: ${FRAUD_REVIEW_AMOUNT:-10000}
     networks:
       - paynext-network
     ports:
       - "8003:8003"
     depends_on:
+      db-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       eureka-server:
@@ -165,6 +196,8 @@ services:
     ports:
       - "8004:8004"
     depends_on:
+      db-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       eureka-server:
@@ -189,6 +222,13 @@ services:
       SPRING_REDIS_HOST: redis
       SPRING_REDIS_PORT: 6379
       SPRING_REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ML_FRAUD_URL: http://fraud-detection-service:9001
+      ML_ANOMALY_URL: http://anomaly-detection-service:9002
+      ML_CHURN_URL: http://churn-prediction-service:9003
+      ML_RECOMMENDATION_URL: http://recommendation-service:9004
+      ML_CATEGORIZATION_URL: http://categorization-service:9005
+      ML_CREDIT_SCORING_URL: http://credit-scoring-service:9006
+      ML_ANALYTICS_URL: http://data-analytics-service:9007
     networks:
       - paynext-network
     ports:
@@ -209,6 +249,176 @@ services:
       timeout: 10s
       retries: 5
       start_period: 90s
+
+  # ─── ML Services ───────────────────────────────────────────────────────────
+  # Not published on the host: reach them through the API gateway.
+
+  fraud-detection-service:
+    image: quantsingularity/ml-fraud-detection-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: fraud-detection-service/Dockerfile
+    container_name: paynext-fraud-detection-service
+    restart: unless-stopped
+    environment:
+      DB_URL: postgresql+psycopg2://paynext:${DB_PASSWORD}@postgres:5432/fraud_db
+      FRAUD_REVIEW_AMOUNT: ${FRAUD_REVIEW_AMOUNT:-10000}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9001/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  anomaly-detection-service:
+    image: quantsingularity/ml-anomaly-detection-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: anomaly-detection-service/Dockerfile
+    container_name: paynext-anomaly-detection-service
+    restart: unless-stopped
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9002/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  churn-prediction-service:
+    image: quantsingularity/ml-churn-prediction-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: churn-prediction-service/Dockerfile
+    container_name: paynext-churn-prediction-service
+    restart: unless-stopped
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9003/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  recommendation-service:
+    image: quantsingularity/ml-recommendation-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: recommendation-service/Dockerfile
+    container_name: paynext-recommendation-service
+    restart: unless-stopped
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9004/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  categorization-service:
+    image: quantsingularity/ml-categorization-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: categorization-service/Dockerfile
+    container_name: paynext-categorization-service
+    restart: unless-stopped
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9005/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  credit-scoring-service:
+    image: quantsingularity/ml-credit-scoring-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: credit-scoring-service/Dockerfile
+    container_name: paynext-credit-scoring-service
+    restart: unless-stopped
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9006/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  data-analytics-service:
+    image: quantsingularity/ml-data-analytics-service:${IMAGE_TAG:-latest}
+    build:
+      context: ../../code/ml-services
+      dockerfile: data-analytics-service/Dockerfile
+    container_name: paynext-data-analytics-service
+    restart: unless-stopped
+    networks:
+      - paynext-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9007/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   # ─── Frontend ──────────────────────────────────────────────────────────────
 

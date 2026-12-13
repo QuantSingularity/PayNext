@@ -1,3 +1,4 @@
 ---
 - import_playbook: configure.yml
+- import_playbook: deploy-ml.yml
 - import_playbook: deploy.yml

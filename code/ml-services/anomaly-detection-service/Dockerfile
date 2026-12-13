@@ -11,5 +11,8 @@ COPY ml-common/ ./ml-common/
 COPY anomaly-detection-service/ ./anomaly-detection-service/
 
 WORKDIR /app/anomaly-detection-service
+# Train during the build unless a model was already copied in from the host
+RUN test -f anomaly_detector_model.joblib || python anomaly_detection_model.py
+
 EXPOSE 9002
 CMD ["uvicorn", "anomaly_detection_api:app", "--host", "0.0.0.0", "--port", "9002"]

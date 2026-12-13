@@ -4,4 +4,14 @@
 eureka.client.serviceUrl.defaultZone={{ eureka_server_url }}
 
 # JWT Secret
-security.jwt.secret={{ jwt_secret }}
+jwt.secret={{ jwt_secret }}
+
+# ML services
+{% set ml_host = (hostvars[groups['ml_services'][0]].ml_bind_address | default(hostvars[groups['ml_services'][0]].ansible_host)) if groups.get('ml_services') else 'localhost' %}
+ml.fraud.url=http://{{ ml_host }}:9001
+ml.anomaly.url=http://{{ ml_host }}:9002
+ml.churn.url=http://{{ ml_host }}:9003
+ml.recommendation.url=http://{{ ml_host }}:9004
+ml.categorization.url=http://{{ ml_host }}:9005
+ml.credit-scoring.url=http://{{ ml_host }}:9006
+ml.analytics.url=http://{{ ml_host }}:9007

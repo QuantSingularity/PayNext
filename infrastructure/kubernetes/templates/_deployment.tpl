@@ -53,7 +53,12 @@ spec:
           env:
             {{- range . }}
             - name: {{ .name }}
-              value: {{ .value | quote }}
+              {{- if .valueFrom }}
+              valueFrom:
+                {{- tpl (toYaml .valueFrom) $root | nindent 16 }}
+              {{- else }}
+              value: {{ tpl (toString .value) $root | quote }}
+              {{- end }}
             {{- end }}
           {{- end }}
           {{- with $service.resources }}

@@ -6,7 +6,7 @@
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![Node 20](https://img.shields.io/badge/Node-20-339933?logo=nodedotjs&logoColor=white)
 
-PayNext is a digital payment platform built as Java microservices (a Eureka registry, a Spring Cloud Gateway, and user, payment, and notification services on Spring Boot 3.2), paired with a React web dashboard and an Expo mobile app. Seven Python/FastAPI machine learning services cover fraud detection, credit scoring, and analytics. They run as separate containers, are not routed through the gateway, and are called directly on their own ports.
+PayNext is a digital payment platform built as Java microservices (a Eureka registry, a Spring Cloud Gateway, and user, payment, and notification services on Spring Boot 3.2), paired with a React web dashboard and an Expo mobile app. Seven Python/FastAPI machine learning services cover fraud detection, credit scoring, and analytics. The payment service calls fraud detection and categorization on every payment, and the gateway exposes the other functions under `/api/ml`.
 
 <div align="center">
   <img src="docs/images/homepage.bmp" alt="PayNext HomePage" width="100%">
@@ -30,13 +30,13 @@ PayNext is a digital payment platform built as Java microservices (a Eureka regi
 
 ## Overview
 
-| Topic              | Summary                                                                                               |
-| :----------------- | :---------------------------------------------------------------------------------------------------- |
-| Deployment model   | Five Java services and seven ML services, each in its own container.                                  |
-| Public API         | The gateway exposes `/api/users`, `/api/payments`, and `/api/notifications`, resolved through Eureka. |
-| ML tier            | Independent FastAPI services. None of the Java services call them.                                    |
-| Service-to-service | The payment service calls the user and notification services through Feign clients with fallbacks.    |
-| Local stack        | `code/docker-compose.yml` runs MySQL, Redis, Zookeeper, Kafka, and every Java and ML service.         |
+| Topic              | Summary                                                                                            |
+| :----------------- | :------------------------------------------------------------------------------------------------- |
+| Deployment model   | Five Java services and seven ML services, each in its own container.                               |
+| Public API         | The gateway exposes `/api/users`, `/api/payments`, `/api/notifications` (admin), and `/api/ml`.    |
+| ML tier            | FastAPI services. Payments are screened for fraud and categorized as they are made.                |
+| Service-to-service | The payment service calls the user and notification services through Feign clients with fallbacks. |
+| Local stack        | `code/docker-compose.yml` runs MySQL, Redis, Zookeeper, Kafka, and every Java and ML service.      |
 
 ## Architecture
 
@@ -53,7 +53,8 @@ flowchart TD
     gw -. discovery .-> eureka["eureka-server"]
     user --> stores[("MySQL, Redis")]
     pay --> stores
-    clients["Direct API clients"] --> ml["ML services (FastAPI)"]
+    pay --> ml["ML services (FastAPI)"]
+    gw --> ml
     ml -->|"fraud detection"| infra[("MySQL, Redis, Kafka")]
 ```
 
@@ -72,6 +73,9 @@ flowchart TD
 | Credit scoring             | 9006       | Credit risk prediction                                     |
 | Data analytics             | 9007       | User segmentation, transaction trends, geospatial patterns |
 | Web dashboard              | 3000       | React UI (`npm start`)                                     |
+
+A new payment is `PENDING`, `UNDER_REVIEW` (suspicious, at least 10,000, or the fraud
+service is unreachable), or `DECLINED`. See [code/README.md](code/README.md) for the settings.
 
 See [docs/architecture.md](docs/architecture.md) for detail.
 
@@ -98,7 +102,7 @@ See [docs/architecture.md](docs/architecture.md) for detail.
 | **Notification service** | Sends notifications through `/notifications/send`, with an email notification service.                                                    |
 | **Auth**                 | JWT signed with `JWT_SECRET`. A development-only placeholder is used when it is not set, so set it outside local development.             |
 | **Resilience**           | Resilience4j circuit breaker configuration and Feign fallbacks in the payment service.                                                    |
-| **Fraud detection**      | Random Forest, Isolation Forest, and a Keras autoencoder, with database persistence, caching, and Kafka publishing.                       |
+| **Fraud detection**      | Random Forest, Isolation Forest, and a Keras autoencoder, with persistence, user profiles, caching, and Kafka publishing.                 |
 | **Other ML services**    | Credit scoring, anomaly detection, churn prediction, categorization, recommendations, and analytics, each with its own FastAPI app.       |
 | **Web dashboard**        | React (JavaScript) with Material-UI and Framer Motion, covering authentication, dashboard, payment, history, profile, and settings pages. |
 | **Mobile app**           | Expo Router (TypeScript) with QR code scanning through `expo-camera` and React Context for auth state.                                    |
@@ -156,7 +160,7 @@ Environment-specific instructions are in [docs/INSTALLATION.md](docs/INSTALLATIO
 cd code
 docker compose up -d
 
-# Alternative: train any missing ML models, then build and start (from code/)
+# Alternative: train any missing ML models on the host, then build and start (from code/)
 ./run-all.sh
 
 # Alternative: run the Java services with Maven (from code/, after mvn clean install)
@@ -184,15 +188,15 @@ See [docs/USAGE.md](docs/USAGE.md) and [docs/CONFIGURATION.md](docs/CONFIGURATIO
 
 ## API Surface
 
-Gateway base URL: `http://localhost:8002/api`. Login and registration are public; other `/api` routes require a JWT. Full request and response shapes are in [docs/API.md](docs/API.md).
+Gateway base URL: `http://localhost:8002/api`. Login and registration are public; other `/api` routes require a JWT. Administrators can release a held payment with `POST /api/payments/{id}/review?approve=true`. Full request and response shapes are in [docs/API.md](docs/API.md).
 
 | Service      | Endpoints                                                                         |
 | :----------- | :-------------------------------------------------------------------------------- |
 | User         | `/api/users/{register,login,me,profile}`, `/api/users/{id}`                       |
 | Payment      | `/api/payments`, `/api/payments/{balance,methods,requests}`, `/api/payments/{id}` |
-| Notification | `/api/notifications/send`                                                         |
+| Notification | `/api/notifications/send` (admin)                                                 |
 
-ML services are called on their own ports, and each exposes `/health`.
+Through the gateway, `/api/ml/{service}/...` reaches each ML service. Categorization and health checks need a signed-in user, everything else needs `ROLE_ADMIN`, and fraud `analyze` and `score` are not exposed. The paths below are the services' own.
 
 | Service (port)         | Endpoints                                                                                                                                      |
 | :--------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -213,7 +217,7 @@ ML services are called on their own ports, and each exposes `/health`.
 | Web         | `web-frontend`            | `CI=true npm test` |
 | Mobile      | `mobile-frontend`         | `npm run test:ci`  |
 
-Run each command from the directory shown. All four suites run in CI. See [CI/CD Pipeline](#cicd-pipeline).
+Run each command from the directory shown, or run the Java and frontend suites together with `./scripts/run_all_tests.sh`. All four suites run in CI. See [CI/CD Pipeline](#cicd-pipeline).
 
 ## CI/CD Pipeline
 
@@ -221,7 +225,7 @@ GitHub Actions (`.github/workflows/cicd.yml`) runs on pushes and pull requests t
 
 | #   | Job                           | Depends on          | What it does                                                                                                                         |
 | :-- | :---------------------------- | :------------------ | :----------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Code Quality Checks           | None                | Google Java Format dry run and a repository-wide Prettier check                                                                      |
+| 1   | Code Quality Checks           | None                | Google Java Format check and a repository-wide Prettier check                                                                        |
 | 2   | Backend Test & Build          | Code Quality Checks | Maven install, JAR artifact upload, `mvn test`, and a JUnit report                                                                   |
 | 3   | ML Services Test & Validation | Code Quality Checks | Per-service virtual environment, byte-compile, data generator and FastAPI import checks, and pytest with coverage                    |
 | 4   | Web-Frontend Test & Build     | Code Quality Checks | `npm ci`, Jest tests, production build, and artifact upload                                                                          |
