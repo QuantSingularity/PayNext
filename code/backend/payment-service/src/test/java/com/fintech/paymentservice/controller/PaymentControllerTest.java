@@ -13,6 +13,7 @@ import com.fintech.paymentservice.model.Payment;
 import com.fintech.paymentservice.model.PaymentMethod;
 import com.fintech.paymentservice.model.PaymentRequest;
 import com.fintech.paymentservice.service.PaymentService;
+import com.fintech.paymentservice.service.RiskAssessmentService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -32,6 +33,9 @@ class PaymentControllerTest {
 
   @Autowired private MockMvc mockMvc;
   @MockBean private PaymentService paymentService;
+  // The application declares its own @ComponentScan, so this web slice also picks up services.
+  // Mocking this one keeps it from asking for the Feign clients, which the slice cannot build.
+  @MockBean private RiskAssessmentService riskAssessmentService;
   @MockBean private UserClient userClient;
   @MockBean private NotificationClient notificationClient;
   @Autowired private ObjectMapper objectMapper;
