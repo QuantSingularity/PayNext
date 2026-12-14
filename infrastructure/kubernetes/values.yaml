@@ -40,7 +40,7 @@ mail:
   port: 587
 
 image:
-  repository: quantsingularity
+  repository: elte-thesis
   pullPolicy: IfNotPresent
   tag: ""
 
@@ -73,7 +73,7 @@ services:
     enabled: true
     replicaCount: 2
     image:
-      repository: quantsingularity/backend-api-gateway
+      repository: elte-thesis/backend-api-gateway
       tag: latest
     service:
       type: ClusterIP
@@ -135,7 +135,7 @@ services:
     enabled: true
     replicaCount: 2
     image:
-      repository: quantsingularity/backend-eureka-server
+      repository: elte-thesis/backend-eureka-server
       tag: latest
     service:
       type: ClusterIP
@@ -171,7 +171,7 @@ services:
     enabled: true
     replicaCount: 2
     image:
-      repository: quantsingularity/frontend-fintech-payment
+      repository: elte-thesis/frontend-fintech-payment
       tag: latest
     service:
       type: ClusterIP
@@ -207,7 +207,7 @@ services:
     enabled: true
     replicaCount: 2
     image:
-      repository: quantsingularity/backend-notification-service
+      repository: elte-thesis/backend-notification-service
       tag: latest
     service:
       type: ClusterIP
@@ -266,7 +266,7 @@ services:
     enabled: true
     replicaCount: 2
     image:
-      repository: quantsingularity/backend-payment-service
+      repository: elte-thesis/backend-payment-service
       tag: latest
     service:
       type: ClusterIP
@@ -338,7 +338,7 @@ services:
     enabled: true
     replicaCount: 2
     image:
-      repository: quantsingularity/backend-user-service
+      repository: elte-thesis/backend-user-service
       tag: latest
     service:
       type: ClusterIP
@@ -417,7 +417,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-fraud-detection-service
+      repository: elte-thesis/ml-fraud-detection-service
       tag: latest
     service:
       type: ClusterIP
@@ -472,7 +472,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-anomaly-detection-service
+      repository: elte-thesis/ml-anomaly-detection-service
       tag: latest
     service:
       type: ClusterIP
@@ -508,7 +508,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-churn-prediction-service
+      repository: elte-thesis/ml-churn-prediction-service
       tag: latest
     service:
       type: ClusterIP
@@ -544,7 +544,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-recommendation-service
+      repository: elte-thesis/ml-recommendation-service
       tag: latest
     service:
       type: ClusterIP
@@ -580,7 +580,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-categorization-service
+      repository: elte-thesis/ml-categorization-service
       tag: latest
     service:
       type: ClusterIP
@@ -616,7 +616,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-credit-scoring-service
+      repository: elte-thesis/ml-credit-scoring-service
       tag: latest
     service:
       type: ClusterIP
@@ -652,7 +652,7 @@ services:
     enabled: true
     replicaCount: 1
     image:
-      repository: quantsingularity/ml-data-analytics-service
+      repository: elte-thesis/ml-data-analytics-service
       tag: latest
     service:
       type: ClusterIP

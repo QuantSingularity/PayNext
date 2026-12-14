@@ -42,7 +42,7 @@ resource "kubernetes_deployment" "notification_service" {
 
         container {
           name  = "notification-service"
-          image = "quantsingularity/backend-notification-service:latest"
+          image = "elte-thesis/backend-notification-service:latest"
 
           port {
             container_port = 8004

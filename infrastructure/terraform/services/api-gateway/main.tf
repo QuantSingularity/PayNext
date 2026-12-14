@@ -42,7 +42,7 @@ resource "kubernetes_deployment" "api_gateway" {
 
         container {
           name  = "api-gateway"
-          image = "quantsingularity/backend-api-gateway:latest"
+          image = "elte-thesis/backend-api-gateway:latest"
 
           port {
             container_port = 8002

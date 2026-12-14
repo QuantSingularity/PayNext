@@ -193,7 +193,7 @@ GATEWAY_IMAGE_TAG=latest
 # Global settings
 global:
   environment: production
-  registry: docker.io/quantsingularity
+  registry: docker.io/elte-thesis
 
 # Service replicas
 replicaCount:

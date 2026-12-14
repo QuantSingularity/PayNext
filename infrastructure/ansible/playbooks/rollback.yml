@@ -18,12 +18,12 @@
         state: absent
         force_absent: true
       loop:
-        - "quantsingularity/backend-api-gateway"
-        - "quantsingularity/backend-eureka-server"
-        - "quantsingularity/backend-user-service"
-        - "quantsingularity/backend-payment-service"
-        - "quantsingularity/backend-notification-service"
-        - "quantsingularity/frontend-fintech-payment"
+        - "elte-thesis/backend-api-gateway"
+        - "elte-thesis/backend-eureka-server"
+        - "elte-thesis/backend-user-service"
+        - "elte-thesis/backend-payment-service"
+        - "elte-thesis/backend-notification-service"
+        - "elte-thesis/frontend-fintech-payment"
       ignore_errors: true
 
     - name: Clean up unused Docker resources

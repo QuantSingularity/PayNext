@@ -42,7 +42,7 @@ resource "kubernetes_deployment" "user_service" {
 
         container {
           name  = "user-service"
-          image = "quantsingularity/backend-user-service:latest"
+          image = "elte-thesis/backend-user-service:latest"
 
           port {
             container_port = 8000

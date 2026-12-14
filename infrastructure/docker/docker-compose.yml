@@ -78,7 +78,7 @@ services:
   # ─── Service Discovery ─────────────────────────────────────────────────────
 
   eureka-server:
-    image: quantsingularity/backend-eureka-server:${IMAGE_TAG:-latest}
+    image: elte-thesis/backend-eureka-server:${IMAGE_TAG:-latest}
     container_name: paynext-eureka-server
     restart: unless-stopped
     environment:
@@ -101,7 +101,7 @@ services:
   # ─── Backend Services ──────────────────────────────────────────────────────
 
   user-service:
-    image: quantsingularity/backend-user-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/backend-user-service:${IMAGE_TAG:-latest}
     container_name: paynext-user-service
     restart: unless-stopped
     environment:
@@ -137,7 +137,7 @@ services:
       start_period: 90s
 
   payment-service:
-    image: quantsingularity/backend-payment-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/backend-payment-service:${IMAGE_TAG:-latest}
     container_name: paynext-payment-service
     restart: unless-stopped
     environment:
@@ -179,7 +179,7 @@ services:
       start_period: 90s
 
   notification-service:
-    image: quantsingularity/backend-notification-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/backend-notification-service:${IMAGE_TAG:-latest}
     container_name: paynext-notification-service
     restart: unless-stopped
     environment:
@@ -211,7 +211,7 @@ services:
       start_period: 90s
 
   api-gateway:
-    image: quantsingularity/backend-api-gateway:${IMAGE_TAG:-latest}
+    image: elte-thesis/backend-api-gateway:${IMAGE_TAG:-latest}
     container_name: paynext-api-gateway
     restart: unless-stopped
     environment:
@@ -254,7 +254,7 @@ services:
   # Not published on the host: reach them through the API gateway.
 
   fraud-detection-service:
-    image: quantsingularity/ml-fraud-detection-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-fraud-detection-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: fraud-detection-service/Dockerfile
@@ -289,7 +289,7 @@ services:
       start_period: 60s
 
   anomaly-detection-service:
-    image: quantsingularity/ml-anomaly-detection-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-anomaly-detection-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: anomaly-detection-service/Dockerfile
@@ -311,7 +311,7 @@ services:
       start_period: 60s
 
   churn-prediction-service:
-    image: quantsingularity/ml-churn-prediction-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-churn-prediction-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: churn-prediction-service/Dockerfile
@@ -333,7 +333,7 @@ services:
       start_period: 60s
 
   recommendation-service:
-    image: quantsingularity/ml-recommendation-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-recommendation-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: recommendation-service/Dockerfile
@@ -355,7 +355,7 @@ services:
       start_period: 60s
 
   categorization-service:
-    image: quantsingularity/ml-categorization-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-categorization-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: categorization-service/Dockerfile
@@ -377,7 +377,7 @@ services:
       start_period: 60s
 
   credit-scoring-service:
-    image: quantsingularity/ml-credit-scoring-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-credit-scoring-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: credit-scoring-service/Dockerfile
@@ -399,7 +399,7 @@ services:
       start_period: 60s
 
   data-analytics-service:
-    image: quantsingularity/ml-data-analytics-service:${IMAGE_TAG:-latest}
+    image: elte-thesis/ml-data-analytics-service:${IMAGE_TAG:-latest}
     build:
       context: ../../code/ml-services
       dockerfile: data-analytics-service/Dockerfile
@@ -423,7 +423,7 @@ services:
   # ─── Frontend ──────────────────────────────────────────────────────────────
 
   frontend:
-    image: quantsingularity/frontend-fintech-payment:${IMAGE_TAG:-latest}
+    image: elte-thesis/frontend-fintech-payment:${IMAGE_TAG:-latest}
     container_name: paynext-frontend
     restart: unless-stopped
     environment:

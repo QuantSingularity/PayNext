@@ -34,7 +34,7 @@ resource "kubernetes_deployment" "eureka_server" {
 
         container {
           name  = "eureka-server"
-          image = "quantsingularity/backend-eureka-server:latest"
+          image = "elte-thesis/backend-eureka-server:latest"
 
           port {
             container_port = 8001

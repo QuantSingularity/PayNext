@@ -1,7 +1,7 @@
 ---
 service_name: "user-service"
 service_port: 8000
-image_repository: "quantsingularity/backend-user-service"
+image_repository: "elte-thesis/backend-user-service"
 container_name: "user-service"
 network_name: "paynext-network"
 config_file_path: "/etc/user-service/config.yml"
