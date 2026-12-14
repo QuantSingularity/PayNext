@@ -1,6 +1,6 @@
 # PayNext
 
-[![CI/CD Status](https://img.shields.io/github/actions/workflow/status/elte-thesis/PayNext/cicd.yml?branch=main&label=CI%2FCD&logo=github)](https://github.com/elte-thesis/PayNext/actions/workflows/cicd.yml)
+[![CI/CD Status](https://img.shields.io/github/actions/workflow/status/abrar2030/ELTE-Thesis/cicd.yml?branch=main&label=CI%2FCD&logo=github)](https://github.com/abrar2030/ELTE-Thesis/actions/workflows/cicd.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
@@ -132,7 +132,7 @@ Prerequisites: Java 17, Maven, Node.js 20+, Python 3.11, and Docker.
 
 ```bash
 git clone https://github.com/abrar2030/ELTE-Thesis.git
-cd PayNext
+cd ELTE-Thesis
 
 # Java backend
 (cd code/backend && mvn clean install)
