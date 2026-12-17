@@ -1,477 +1,204 @@
 # PayNext Infrastructure
 
-Enterprise-grade infrastructure code for PayNext payment platform, hardened for security and compliance.
+Docker Compose, Helm, Terraform and Ansible definitions for PayNext. This is
+thesis project code: CI validates it, but that is not a tested production deployment
+or a compliance certification.
 
-## 🚀 Quick Start
+| Section                             | What you will find            |
+| ----------------------------------- | ----------------------------- |
+| [Layout](#layout)                   | Folders and files             |
+| [Tools](#tools)                     | Versions                      |
+| [Docker Compose](#docker-compose)   | Running the stack on one host |
+| [Kubernetes](#kubernetes)           | Helm deployment               |
+| [Terraform](#terraform)             | AWS resources                 |
+| [Ansible](#ansible)                 | Server configuration          |
+| [Validation](#validation)           | The checks CI runs            |
+| [Security](#security)               | Handling secrets and data     |
+| [Troubleshooting](#troubleshooting) | Common problems               |
 
-### Prerequisites
+## Layout
 
-Install required tools:
+| Path                  | Contents                                                         |
+| --------------------- | ---------------------------------------------------------------- |
+| `docker/`             | Compose files, Dockerfiles, database setup and Prometheus config |
+| `kubernetes/`         | Helm chart ([guide](kubernetes/README.md))                       |
+| `terraform/`          | Root module, `modules/`, and service definitions in `services/`  |
+| `ansible/`            | Playbooks, roles and `dev`, `staging`, `prod` inventories        |
+| `scripts/deploy.sh`   | Terraform deployment wrapper                                     |
+| `scripts/validate.sh` | Terraform and security checks                                    |
+| `requirements-ci.txt` | Pinned Python tooling for CI                                     |
 
-```bash
-# Terraform
-wget https://releases.hashicorp.com/terraform/1.6.6/terraform_1.6.6_linux_amd64.zip
-unzip terraform_1.6.6_linux_amd64.zip
-sudo mv terraform /usr/local/bin/
+## Tools
 
-# AWS CLI
-curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-unzip awscliv2.zip
-sudo ./aws/install
+| Tool           | Version                             | Used for                    |
+| -------------- | ----------------------------------- | --------------------------- |
+| Docker Compose | 2.24.4 or newer                     | Local and single-host stack |
+| Terraform      | 1.5 or newer, below 2.0 (CI: 1.6.6) | AWS resources               |
+| Helm           | 3 (CI: 3.16.4)                      | Kubernetes releases         |
+| `kubectl`      | 1.27 or newer                       | Cluster access              |
+| AWS CLI        | 2                                   | Credentials and kubeconfig  |
+| ansible-core   | 2.19 (see `requirements-ci.txt`)    | Configuration management    |
 
-# Ansible
-pip install ansible ansible-lint
-
-# YAML Linter
-pip install yamllint
-
-# Kubernetes tools
-curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-chmod +x kubectl
-sudo mv kubectl /usr/local/bin/
-
-# Helm
-curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-
-# Optional: tfsec for Terraform security scanning
-curl -s https://raw.githubusercontent.com/aquasecurity/tfsec/master/scripts/install_linux.sh | bash
-```
-
-**Tool Versions Used:**
-
-- Terraform: >= 1.5.0, < 2.0.0
-- AWS CLI: >= 2.x
-- Ansible: >= 2.14
-- kubectl: >= 1.27
-- Helm: >= 3.10
-- Python: >= 3.8
-
----
-
-## 📁 Directory Structure
-
-```
-infrastructure/
-├── README.md                    # This file
-├── .gitignore                   # Git ignore rules (prevents secret commits)
-├── .yamllint                    # YAML linting configuration
-├── .tfsec.yml                   # Terraform security scan config
-│
-├── terraform/                   # Terraform IaC
-│   ├── main.tf                  # Main infrastructure orchestration
-│   ├── providers.tf             # Provider configurations
-│   ├── variables.tf             # Variable definitions
-│   ├── outputs.tf               # Output values
-│   ├── terraform.tfvars.example # Example variables (copy to terraform.tfvars)
-│   ├── modules/                 # Reusable modules
-│   │   ├── security/            # KMS, Secrets Manager, WAF
-│   │   ├── vpc/                 # Network infrastructure
-│   │   ├── monitoring/          # CloudWatch, GuardDuty, Config
-│   │   ├── database/            # RDS Aurora cluster
-│   │   ├── kubernetes/          # EKS cluster
-│   │   └── storage/             # S3, EFS
-│   ├── services/                # Service-specific configs (placeholder)
-│   └── kubernetes/              # EKS-specific Terraform
-│
-├── kubernetes/                  # Kubernetes/Helm charts
-│   ├── Chart.yaml               # Helm chart definition
-│   ├── values.yaml              # Default values
-│   ├── templates/               # Kubernetes manifests
-│   │   ├── _helpers.tpl         # Template helpers
-│   │   ├── _secrets.example.yaml # Secret template (DO NOT COMMIT secrets.yaml!)
-│   │   ├── network/             # Network policies
-│   │   ├── rbac/                # RBAC roles and bindings
-│   │   ├── monitoring/          # Prometheus setup
-│   │   └── backup/              # Backup CronJobs
-│   └── .helmignore              # Files to ignore in Helm packaging
-│
-├── ansible/                     # Configuration management
-│   ├── ansible.cfg              # Ansible configuration
-│   ├── .ansible-lint            # Ansible linting rules
-│   ├── playbooks/               # Playbooks for deployment
-│   ├── roles/                   # Ansible roles
-│   └── inventory/               # Environment inventories
-│       ├── dev/                 # Development environment
-│       ├── staging/             # Staging environment
-│       └── prod/                # Production environment
-│
-├── ci-cd/                       # CI/CD workflows
-│   ├── backend-workflow.yml     # Backend CI/CD
-│   ├── frontend-workflow.yml    # Frontend CI/CD
-│   └── complete-workflow.yml    # Complete deployment workflow
-│
-├── scripts/                     # Helper scripts
-│   ├── deploy.sh                # Deployment script
-│   └── validate.sh              # Validation script
-│
-└── validation_logs/             # Validation outputs
-    ├── terraform_fmt.txt
-    ├── terraform_validate.txt
-    ├── ansible_lint.txt
-    └── yamllint.txt
-```
-
----
-
-## 🔧 Setup Instructions
-
-### 1. Configure AWS Credentials
+## Docker Compose
 
 ```bash
-aws configure
-# Enter your AWS Access Key ID, Secret Key, Region (e.g., us-west-2), and output format (json)
+cd docker
+cp .env.example .env        # replace every change_me value
+docker compose up -d --build
 ```
 
-### 2. Terraform Setup
+| Mode            | Command                                                                         | Effect                                           |
+| --------------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Development     | `docker compose up -d --build`                                                  | Applies the override file, including debug ports |
+| Production-like | `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build` | Replicas, resource limits, fewer published ports |
 
-#### Step 1: Initialize Terraform
+| Component            | Host port                                   |
+| -------------------- | ------------------------------------------- |
+| Web frontend         | 3000                                        |
+| Eureka               | 8001                                        |
+| API gateway          | 8002 (8002 to 8004 in production-like mode) |
+| User service         | 8000                                        |
+| Payment service      | 8003                                        |
+| Notification service | 8004                                        |
+| PostgreSQL           | 5432                                        |
+| Redis                | 6379                                        |
+| Prometheus           | 9090                                        |
+| Grafana              | 3001                                        |
+
+The table shows the base and development files. Production-like mode publishes
+fewer of these.
+
+## Kubernetes
+
+See the [Helm chart guide](kubernetes/README.md) for the Secret, installation and
+settings. `terraform/deploy-services.sh` is a wrapper that installs or upgrades
+the same chart.
+
+| Variable for `deploy-services.sh` | Default   |
+| --------------------------------- | --------- |
+| `NAMESPACE`                       | `paynext` |
+| `RELEASE_NAME`                    | `paynext` |
+| `ENVIRONMENT`                     | `dev`     |
+| `HELM_TIMEOUT`                    | `10m`     |
+
+## Terraform
+
+### Modules
+
+| Module       | Main resources                                     |
+| ------------ | -------------------------------------------------- |
+| `security`   | KMS, Secrets Manager, WAF, Security Hub            |
+| `vpc`        | VPC, subnets, NAT, flow logs, endpoints            |
+| `monitoring` | CloudTrail, GuardDuty, AWS Config, CloudWatch, SNS |
+| `storage`    | S3 with replication, EFS                           |
+| `kubernetes` | EKS cluster, node groups, add-ons                  |
+| `database`   | Aurora cluster, RDS Proxy, AWS Backup              |
+| `services/*` | Kubernetes workloads for the five Java services    |
+
+### Main variables
+
+| Variable                   | Default                  |
+| -------------------------- | ------------------------ |
+| `environment`              | `dev`                    |
+| `aws_region`               | `us-west-2`              |
+| `dr_region`                | `us-east-1`              |
+| `cluster_name`             | `paynext-cluster`        |
+| `vpc_cidr`                 | `10.0.0.0/16`            |
+| `enable_multi_az`          | `true`                   |
+| `backup_retention_days`    | `35`                     |
+| `log_retention_days`       | `365`                    |
+| `security_contact_email`   | `security@paynext.com`   |
+| `compliance_contact_email` | `compliance@paynext.com` |
+
+Only variables declared in `variables.tf` take effect. The example file has
+further keys (such as `region`, `db_instance_class` and `node_groups`) that the
+root module does not declare.
+
+### Usage
 
 ```bash
 cd terraform
-cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars with your values
-nano terraform.tfvars
-```
-
-**Required Variables:**
-
-- `environment`: `dev`, `staging`, or `prod`
-- `aws_region`: AWS region (e.g., `us-west-2`)
-- `security_contact_email`: Your security team email
-- `compliance_contact_email`: Your compliance team email
-
-#### Step 2: Format and Validate
-
-```bash
-# Format Terraform files
-terraform fmt -recursive
-
-# Initialize Terraform (downloads providers)
-terraform init -backend=false
-
-# Validate configuration
-terraform validate
-```
-
-**Expected Output:**
-
-```
-Success! The configuration is valid.
-```
-
-**Note:** There are known issues with some module cross-references that need fixing before `terraform plan` will work. See "Known Issues" section below.
-
-#### Step 3: Plan (Dry Run)
-
-```bash
-# Create an execution plan
+cp terraform.tfvars.example terraform.tfvars   # edit before use
+terraform init
+terraform apply -target=module.kubernetes      # first run: create the cluster
 terraform plan -out=plan.out
-
-# Review the plan carefully before applying
-```
-
-#### Step 4: Apply (Deploy)
-
-```bash
-# Apply the infrastructure changes
 terraform apply plan.out
 ```
 
-### 3. Kubernetes Setup
+The Kubernetes and Helm providers need an existing EKS cluster, hence the targeted
+first apply. CI runs `validate` only; `plan` and `apply` are not tested there.
+Remote state (S3) is commented out in `providers.tf`.
 
-#### Step 1: Lint Helm Chart
+### Deployment script
 
-```bash
-cd ../kubernetes
-helm lint .
-```
+| Option                  | Meaning                    |
+| ----------------------- | -------------------------- |
+| `-e`, `--environment`   | `dev`, `staging` or `prod` |
+| `-r`, `--region`        | AWS region                 |
+| `-p`, `--plan-only`     | Plan without applying      |
+| `-v`, `--validate-only` | Validate only              |
+| `-a`, `--auto-approve`  | Apply without prompting    |
+| `-d`, `--destroy`       | Destroy the infrastructure |
+| `-h`, `--help`          | Show help                  |
 
-#### Step 2: Dry Run
+## Ansible
 
-```bash
-# Test rendering without applying
-helm template paynext . -f values.yaml --debug
-
-# Or with kubectl
-kubectl apply --dry-run=client -f templates/
-```
-
-#### Step 3: Create Secrets
-
-```bash
-# Copy the example
-cp templates/_secrets.example.yaml templates/secrets.yaml
-
-# Generate base64-encoded secrets
-echo -n 'my-super-secret-jwt-key' | base64
-
-# Edit secrets.yaml and replace <BASE64_ENCODED_...> placeholders
-nano templates/secrets.yaml
-```
-
-**⚠️ IMPORTANT:** Never commit `secrets.yaml` to version control! It's already in `.gitignore`.
-
-#### Step 4: Deploy to Cluster
-
-```bash
-# Configure kubectl for your EKS cluster
-aws eks update-kubeconfig --region us-west-2 --name paynext-cluster-dev
-
-# Install via Helm
-helm install paynext . -f values.yaml --namespace paynext --create-namespace
-
-# Or apply manifests directly
-kubectl apply -f templates/ -n paynext
-```
-
-### 4. Ansible Setup
-
-#### Step 1: Configure Inventory
-
-```bash
-cd ../ansible
-
-# For development
-cp inventory/dev/group_vars/all.yml inventory/dev/group_vars/all.yml.example
-
-# Set environment variables for secrets
-export DB_PASSWORD="your-secure-db-password"
-export JWT_SECRET="your-jwt-secret-key"
-```
-
-#### Step 2: Lint Playbooks
-
-```bash
-# Run Ansible lint
-ansible-lint .
-
-# Run YAML lint
-yamllint -c ../.yamllint .
-```
-
-**Expected Output:**
-
-```
-Passed: 0 failure(s), 0 warning(s) in X files processed
-```
-
-#### Step 3: Run Playbooks (Dry Run)
-
-```bash
-# Check mode (dry run)
-ansible-playbook -i inventory/dev/dev_inventory.yaml playbooks/site.yml --check
-
-# Run for real
-ansible-playbook -i inventory/dev/dev_inventory.yaml playbooks/site.yml
-```
-
----
-
-## 🛡️ Security Best Practices
-
-### Secrets Management
-
-1. **Never commit secrets** to version control
-2. Use **environment variables** or **AWS Secrets Manager** for sensitive values
-3. Use **Ansible Vault** for encrypted secrets:
-   ```bash
-   ansible-vault create secrets.yml
-   ansible-vault encrypt_string 'my-secret' --name 'my_var'
-   ```
-4. Rotate secrets regularly (quarterly minimum)
-
-### Access Control
-
-- Use **IAM roles** with least privilege
-- Enable **MFA** for AWS root and admin accounts
-- Use **VPC private subnets** for application and database tiers
-- Implement **security groups** with restrictive rules
-
-### Encryption
-
-- **At Rest**: All data encrypted with AWS KMS
-- **In Transit**: TLS 1.2+ enforced for all communications
-- Database connections use SSL/TLS
-
-### Monitoring
-
-- **CloudWatch** logs and metrics enabled
-- **GuardDuty** threat detection active
-- **Config** rules for compliance monitoring
-- **CloudTrail** for API audit logging
-
----
-
-## ✅ Validation Commands
-
-Run these to ensure infrastructure code quality:
-
-### Terraform
-
-```bash
-cd terraform
-
-# Format check
-terraform fmt -recursive -check
-
-# Initialize
-terraform init -backend=false
-
-# Validate syntax
-terraform validate
-
-# Security scan (optional)
-tfsec .
-```
-
-### Ansible
+| Playbook                                           | Purpose                                    |
+| -------------------------------------------------- | ------------------------------------------ |
+| `site.yml`                                         | Runs `configure`, `deploy-ml` and `deploy` |
+| `configure.yml`                                    | Base host configuration                    |
+| `deploy.yml`                                       | Application deployment                     |
+| `deploy-ml.yml`                                    | ML services                                |
+| `deploy-user.yml`                                  | User service                               |
+| `deploy-payment.yml`, `deploy-payment-service.yml` | Payment service                            |
+| `deploy-notification.yml`                          | Notification service                       |
+| `kubernetes.yml`                                   | Kubernetes master setup                    |
+| `rollback.yml`                                     | Roll back the application                  |
 
 ```bash
 cd ansible
-
-# Lint playbooks
-ansible-lint .
-
-# YAML syntax
-yamllint -c ../.yamllint .
+ansible-galaxy collection install -r requirements.yml
+export DB_PASSWORD="..." JWT_SECRET="..."
+ansible-playbook -i inventory/dev/dev_inventory.yaml playbooks/site.yml --check
+ansible-playbook -i inventory/dev/dev_inventory.yaml playbooks/site.yml
 ```
 
-### Kubernetes
+The inventory addresses and SSH key paths are placeholders; set your own.
 
-```bash
-cd kubernetes
+## Validation
 
-# Lint Helm chart
-helm lint .
+| Area               | Command (from `infrastructure/`)                                                        |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| Terraform format   | `terraform -chdir=terraform fmt -check -recursive`                                      |
+| Terraform validate | `terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate` |
+| Terraform lint     | `cd terraform && tflint --recursive`                                                    |
+| Helm               | `helm lint kubernetes`                                                                  |
+| Ansible            | `cd ansible && ansible-lint --offline --profile min .`                                  |
+| Compose            | `docker compose -f docker/docker-compose.yml config --quiet`                            |
 
-# YAML syntax
-yamllint -c ../.yamllint templates/
+CI also validates the rendered manifests with kubeconform, lints Dockerfiles with
+Hadolint and scans for hard-coded secrets.
 
-# Validate manifests
-kubectl apply --dry-run=client -f templates/
-```
+## Security
 
-### CI/CD Workflows
+| Topic           | Practice                                                    |
+| --------------- | ----------------------------------------------------------- |
+| Secrets         | Never commit `.env`, `terraform.tfvars` or Secret manifests |
+| Ansible secrets | Encrypt with Ansible Vault                                  |
+| AWS access      | Least-privilege IAM roles and MFA                           |
+| Encryption      | KMS at rest and TLS in transit are configured in Terraform  |
+| Retention       | Data retention defaults to 2555 days (7 years)              |
 
-```bash
-cd ci-cd
+## Troubleshooting
 
-# YAML syntax
-yamllint *.yml
-```
+| Problem                                | What to try                                                           |
+| -------------------------------------- | --------------------------------------------------------------------- |
+| `terraform init` fails                 | Delete `.terraform/` and initialise again                             |
+| `plan` cannot find the EKS cluster     | Run the targeted apply for `module.kubernetes` first                  |
+| AWS credentials not found              | `aws sts get-caller-identity`, then `aws configure`                   |
+| Cluster not reachable                  | `aws eks update-kubeconfig --region us-west-2 --name paynext-cluster` |
+| Compose says `DB_PASSWORD is required` | Create `docker/.env` from the example                                 |
 
----
+## License
 
-## 🐛 Known Issues & Workarounds
-
-### Terraform Issues
-
-1. **Service modules commented out**
-   - **Issue**: Service modules (`api-gateway`, `eureka-server`, etc.) are placeholder code without proper variable definitions
-   - **Status**: Commented out in `main.tf`
-   - **Workaround**: Implement proper `variables.tf` in each service module before uncommenting
-   - **Location**: Lines 164-246 in `terraform/main.tf`
-
-2. **Storage module output mismatches**
-   - **Issue**: `main.tf` and `outputs.tf` reference `module.storage.s3_bucket_id` but the storage module outputs different attribute names
-   - **Status**: Partial fix applied
-   - **Workaround**: Check `modules/storage/outputs.tf` and align references in `main.tf` line 97 and `outputs.tf` lines 135-150
-
-3. **Database module RDS Proxy syntax**
-   - **Issue**: `aws_db_proxy` resource uses deprecated/incorrect block syntax (target block, max_connections_percent)
-   - **Location**: `modules/database/main.tf` lines 342-349
-   - **Workaround**: Update to current AWS provider syntax for RDS Proxy
-
-4. **Kubernetes module user_data template error**
-   - **Issue**: `user_data.sh` template has Terraform interpolation syntax error at line 306
-   - **Location**: `modules/kubernetes/user_data.sh` line 306
-   - **Workaround**: Escape bash variables in template with `$${var}` instead of `${var}`
-
-5. **Config recorder recording_mode block**
-   - **Issue**: `aws_config_configuration_recorder` uses unsupported `recording_mode` block
-   - **Location**: `modules/monitoring/main.tf` line 336
-   - **Workaround**: Update to current AWS Config recorder syntax
-
-### Ansible Issues
-
-- ✅ **All fixed!** Ansible lint passes with 0 failures
-- Minor: One YAML line-length warning (non-blocking)
-
-### Kubernetes Issues
-
-- ✅ **Secrets handled properly** with `.example` template
-- Minor: YAML formatting warnings in `_secrets.example.yaml` (trailing spaces, braces)
-
-### CI/CD Issues
-
-- ✅ **Secrets properly masked** with `${{ secrets.X }}` syntax
-- Note: Workflows should include infrastructure validation steps (terraform validate, ansible-lint, etc.)
-
----
-
-## 📊 Compliance & Standards
-
-This infrastructure is designed to meet:
-
-- **PCI DSS**: Payment Card Industry Data Security Standard
-- **GDPR**: General Data Protection Regulation
-- **SOX**: Sarbanes-Oxley Act
-- **ISO 27001**: Information Security Management
-
-**Compliance Features:**
-
-- 7-year data retention for financial records
-- Encryption at rest and in transit
-- Comprehensive audit logging
-- Regular automated backups
-- Multi-region disaster recovery
-
----
-
-## 🆘 Troubleshooting
-
-### Terraform `terraform init` fails
-
-```bash
-# Clean and re-initialize
-rm -rf .terraform .terraform.lock.hcl
-terraform init -backend=false
-```
-
-### AWS credentials not found
-
-```bash
-# Check AWS configuration
-aws sts get-caller-identity
-
-# Reconfigure if needed
-aws configure
-```
-
-### Kubernetes cluster not accessible
-
-```bash
-# Update kubeconfig
-aws eks update-kubeconfig --region us-west-2 --name paynext-cluster-dev
-
-# Verify access
-kubectl get nodes
-```
-
-### Ansible inventory not found
-
-```bash
-# Check inventory file exists
-ls -la inventory/dev/
-
-# Verify YAML syntax
-yamllint inventory/dev/dev_inventory.yaml
-```
-
----
-
-## 📄 License
-
-This infrastructure code is proprietary and confidential. Unauthorized use, distribution, or modification is strictly prohibited.
-
----
+MIT. See [LICENSE](../LICENSE).

@@ -1,158 +1,108 @@
-# PayNext - Expo Mobile App
+# PayNext Mobile App
 
-A full-featured mobile payment app built with **Expo (React Native)** and **Expo Router**, converted from a Next.js 15 web app.
+Expo (React Native) app for PayNext, using file-based routing with Expo Router.
 
-## Tech Stack
+| Section                                       | What you will find    |
+| --------------------------------------------- | --------------------- |
+| [Tech stack](#tech-stack)                     | Libraries used        |
+| [Getting started](#getting-started)           | Install and run       |
+| [Configuration](#configuration)               | Environment variables |
+| [Screens](#screens)                           | What the app does     |
+| [Project structure](#project-structure)       | Source layout         |
+| [Testing and building](#testing-and-building) | Commands              |
+| [Known limitations](#known-limitations)       | Gaps to be aware of   |
 
-| Layer            | Technology                                                                    |
-| ---------------- | ----------------------------------------------------------------------------- |
-| Framework        | Expo SDK 51 + React Native 0.74                                               |
-| Navigation       | Expo Router v3 (file-based)                                                   |
-| Auth Persistence | expo-secure-store (keychain/keystore) on iOS and Android; AsyncStorage on web |
-| Forms            | React Hook Form + Zod                                                         |
-| QR Scanning      | expo-camera (CameraView)                                                      |
-| QR Generation    | react-native-qrcode-svg                                                       |
-| Icons            | @expo/vector-icons (Ionicons)                                                 |
-| Gradients        | expo-linear-gradient                                                          |
-| Clipboard        | expo-clipboard                                                                |
-| Sharing          | expo-sharing / React Native Share API                                         |
+## Tech stack
 
----
+| Layer               | Technology                                                  |
+| ------------------- | ----------------------------------------------------------- |
+| Framework           | Expo SDK 51, React Native 0.74                              |
+| Navigation          | Expo Router 3                                               |
+| Token storage       | `expo-secure-store` on iOS and Android, AsyncStorage on web |
+| Forms               | React Hook Form and Zod                                     |
+| QR scanning         | `expo-camera`                                               |
+| QR generation       | `react-native-qrcode-svg`                                   |
+| Icons and gradients | `@expo/vector-icons`, `expo-linear-gradient`                |
 
-## Getting Started
+## Getting started
 
-### Prerequisites
-
-- Node.js 18+
-- [Expo CLI](https://docs.expo.dev/get-started/installation/): `npm install -g expo-cli`
-- iOS Simulator (macOS) or Android Emulator / physical device with Expo Go
-
-### Installation
+| Requirement                  | Notes                              |
+| ---------------------------- | ---------------------------------- |
+| Node.js 20                   | Version used in CI                 |
+| Simulator, emulator or phone | Expo Go works on a physical device |
+| PayNext backend              | Not needed when using sample data  |
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Copy env file
+npm ci --legacy-peer-deps
 cp .env.example .env.local
-
-# 3. Start Expo dev server
 npx expo start
 ```
 
-Then:
+| Key | Opens                 |
+| --- | --------------------- |
+| `i` | iOS simulator (macOS) |
+| `a` | Android emulator      |
+| `w` | Web browser           |
 
-- Press **i** for iOS simulator
-- Press **a** for Android emulator
-- Scan QR code with **Expo Go** on a physical device
+Scan the QR code with Expo Go to use a physical device.
 
----
+## Configuration
 
-## Project Structure
+| Variable                      | Default                     | Purpose                          |
+| ----------------------------- | --------------------------- | -------------------------------- |
+| `EXPO_PUBLIC_API_GATEWAY_URL` | `http://localhost:8002/api` | Gateway base URL                 |
+| `EXPO_PUBLIC_USE_MOCK_DATA`   | `false`                     | `true` uses built-in sample data |
 
-```
-paynext-expo/
-├── app/
-│   ├── _layout.tsx          # Root layout (providers)
-│   ├── index.tsx            # Entry redirect
-│   ├── auth/
-│   │   ├── _layout.tsx      # Auth guard (redirects if logged in)
-│   │   ├── login.tsx        # Login screen ✨ NEW
-│   │   └── register.tsx     # Register screen ✨ NEW
-│   └── tabs/
-│       ├── _layout.tsx      # Tab bar layout
-│       ├── index.tsx        # Dashboard / Home
-│       ├── send.tsx         # Send Money
-│       ├── request.tsx      # Request Money + QR generation
-│       ├── transactions.tsx # Transaction History with filters
-│       └── profile.tsx      # Profile + Settings
-├── components/
-│   ├── QrScanner.tsx        # Native camera QR scanner
-│   └── ErrorBoundary.tsx    # React class error boundary
-├── contexts/
-│   └── AuthContext.tsx      # Auth state (token read via lib/secure-token.ts)
-├── hooks/
-│   ├── useToast.ts
-│   └── useColorScheme.ts
-├── lib/
-│   ├── api-client.ts        # API client + mock data
-│   ├── theme.ts             # Design tokens
-│   └── utils.ts             # Shared helpers
-└── app.json                 # Expo config
-```
+The other entries in `.env.example` are not read by the code.
 
----
+| Running on           | Gateway URL to use                  |
+| -------------------- | ----------------------------------- |
+| iOS simulator or web | `http://localhost:8002/api`         |
+| Android emulator     | `http://10.0.2.2:8002/api`          |
+| Physical phone       | `http://<computer-LAN-IP>:8002/api` |
 
-## Features
+The developer Compose file binds the gateway to `127.0.0.1`. A physical phone can
+reach it only after you change that port binding.
 
-### ✅ Screens
+## Screens
 
-- **Login** - email/password, form validation, show/hide password
-- **Register** - full form + auto-login after registration
-- **Dashboard** - balance card, quick actions, recent transactions, pull-to-refresh
-- **Send Money** - recipient, amount (with quick-pick pills), memo, success banner
-- **Request Money** - generates QR code, copy/share link
-- **Transaction History** - search, filter by type (all/received/sent), summary cards
-- **Profile** - edit profile, settings toggles (notifications), logout
+| Screen   | File                        | Highlights                                          |
+| -------- | --------------------------- | --------------------------------------------------- |
+| Sign in  | `app/auth/login.tsx`        | Validation and show or hide password                |
+| Register | `app/auth/register.tsx`     | Sign-up form with automatic sign-in                 |
+| Home     | `app/tabs/index.tsx`        | Balance, quick actions, recent activity, QR scanner |
+| Send     | `app/tabs/send.tsx`         | Recipient, amount shortcuts and memo                |
+| Request  | `app/tabs/request.tsx`      | QR code and share link                              |
+| History  | `app/tabs/transactions.tsx` | Search, filters and summary cards                   |
+| Profile  | `app/tabs/profile.tsx`      | Edit profile, settings and sign out                 |
 
-### ✅ UX / Quality
+| Across the app | Detail                                    |
+| -------------- | ----------------------------------------- |
+| Theme          | Light and dark, following the system      |
+| Refresh        | Pull to refresh on Home and History       |
+| Keyboard       | Forms move out of the way of the keyboard |
+| Safety nets    | Route guard and error boundary            |
 
-- Full **dark mode** support (system-aware)
-- **Pull-to-refresh** on Dashboard and Transactions
-- **KeyboardAvoidingView** on all forms
-- **Quick amount pills** on Send screen (missing in original)
-- **Auth guard** - unauthenticated users redirected to login
-- **Error boundaries** for crash recovery
-- The token is kept in the platform keychain/keystore (`lib/secure-token.ts`); the browser build falls back to AsyncStorage
-- Mock API always succeeds (original had random 80% success rate - fixed)
-- `useMockData` flag fixed to work correctly in dev
+## Project structure
 
-### ✅ Native Replacements
+| Path                           | Contents                         |
+| ------------------------------ | -------------------------------- |
+| `app/`                         | Screens and layouts              |
+| `components/`                  | QR scanner and error boundary    |
+| `contexts/AuthContext.tsx`     | Authentication state             |
+| `hooks/`                       | Toast and colour scheme hooks    |
+| `lib/api-client.ts`            | Real and sample-data API clients |
+| `lib/secure-token.ts`          | Token and device ID storage      |
+| `lib/theme.ts`, `lib/utils.ts` | Design tokens and helpers        |
+| `__tests__/`                   | Unit tests                       |
+| `app.json`                     | Expo configuration               |
 
-| Web (Next.js)           | Native (Expo)                               |
-| ----------------------- | ------------------------------------------- |
-| `useRouter` / `Link`    | `expo-router` `useRouter` / `Link`          |
-| `localStorage`          | `@react-native-async-storage/async-storage` |
-| `html5-qrcode`          | `expo-camera` `CameraView`                  |
-| `qrcode.react` (canvas) | `react-native-qrcode-svg`                   |
-| `navigator.clipboard`   | `expo-clipboard`                            |
-| `navigator.share`       | React Native `Share` API                    |
-| Tailwind CSS + Radix UI | StyleSheet + custom design tokens           |
-| `next/font`             | System fonts                                |
-| `sonner` toasts         | `Alert` + inline feedback                   |
+## Testing and building
 
----
-
-## Environment Variables
-
-| Variable                      | Default                     | Description                                                      |
-| ----------------------------- | --------------------------- | ---------------------------------------------------------------- |
-| `EXPO_PUBLIC_API_BASE_URL`    | `http://localhost:8080`     | Backend base URL                                                 |
-| `EXPO_PUBLIC_API_GATEWAY_URL` | `http://localhost:8080/api` | API Gateway URL                                                  |
-| `EXPO_PUBLIC_USE_MOCK_DATA`   | `false`                     | Set to `true` to use built-in sample data instead of the backend |
-
-> **Note:** The real backend is used by default. Sample data is only used when `EXPO_PUBLIC_USE_MOCK_DATA=true`.
-
----
-
-## Running Tests
-
-```bash
-npm test       # watch mode
-npm run test:ci  # CI with coverage
-```
-
----
-
-## Building for Production
-
-```bash
-# iOS
-npx expo build:ios
-
-# Android
-npx expo build:android
-
-# Or use EAS Build (recommended)
-npx eas build --platform all
-```
+| Command                            | Purpose                                            |
+| ---------------------------------- | -------------------------------------------------- |
+| `npm test`                         | Tests in watch mode                                |
+| `npm run test:ci`                  | Tests once, with coverage                          |
+| `npm run lint`                     | Lint the sources                                   |
+| `npm run build:web`                | Export the web build                               |
+| `npx eas-cli build --platform all` | Native builds; needs an Expo account and EAS setup |

@@ -1,202 +1,121 @@
-# PayNext Frontend
+# PayNext Web App
 
-Modern payment processing platform frontend built with React and Material-UI.
+React single-page application for PayNext, built with Material UI.
 
-## Features
+| Section                                           | What you will find            |
+| ------------------------------------------------- | ----------------------------- |
+| [Tech stack](#tech-stack)                         | Libraries used                |
+| [Getting started](#getting-started)               | Install and run               |
+| [Scripts](#scripts)                               | npm commands                  |
+| [Pages](#pages)                                   | Routes in the app             |
+| [Talking to the backend](#talking-to-the-backend) | Proxy, endpoints and sessions |
+| [Project structure](#project-structure)           | Source layout                 |
+| [Troubleshooting](#troubleshooting)               | Common problems               |
 
-- Modern Material-UI design system
-- Secure authentication and authorization
-- Payment processing workflows
-- Real-time dashboard and analytics
-- Fully responsive design
-- Accessibility compliant
-- Comprehensive test coverage
+## Tech stack
 
-## Prerequisites
+| Area      | Choice                                         |
+| --------- | ---------------------------------------------- |
+| Framework | React 18 (Create React App, `react-scripts` 5) |
+| UI        | Material UI 5 and Emotion                      |
+| Routing   | React Router 6                                 |
+| HTTP      | Axios                                          |
+| Animation | Framer Motion                                  |
+| Tests     | Jest and React Testing Library                 |
 
-- Node.js 16.x or higher
-- npm 8.x or higher
-- PayNext backend services running (default: http://localhost:8002)
+## Getting started
 
-## Installation
-
-```bash
-# Install dependencies
-npm install
-
-# Create environment file
-cp .env.example .env
-
-# Update .env with your backend API URL
-```
-
-## Development
+| Requirement     | Version                                |
+| --------------- | -------------------------------------- |
+| Node.js         | 20 (used in CI)                        |
+| PayNext backend | API gateway on `http://localhost:8002` |
 
 ```bash
-# Start development server
-npm start
-
-# The app will open at http://localhost:3000
+npm ci --legacy-peer-deps
+npm start                  # http://localhost:3000
 ```
 
-## Building for Production
+## Scripts
 
-```bash
-# Create optimized production build
-npm run build
+| Command               | Purpose                                         |
+| --------------------- | ----------------------------------------------- |
+| `npm start`           | Development server                              |
+| `npm run build`       | Production build in `build/`                    |
+| `npm test`            | Run tests once, with coverage                   |
+| `npm run test:watch`  | Run tests in watch mode                         |
+| `npm run lint`        | Lint the sources                                |
+| `npm run lint:fix`    | Lint and apply fixes                            |
+| `./start-frontend.sh` | Install, build and start the development server |
 
-# The build folder will contain the production-ready files
-```
+## Pages
 
-## Testing
+| Route              | Page                                               | Sign-in required |
+| ------------------ | -------------------------------------------------- | ---------------- |
+| `/`                | Home                                               | No               |
+| `/about`           | About                                              | No               |
+| `/pricing`         | Pricing                                            | No               |
+| `/help`            | Help centre                                        | No               |
+| `/login`           | Sign in                                            | No               |
+| `/register`        | Create account                                     | No               |
+| `/forgot-password` | Password reset form (not connected to the backend) | No               |
+| `/dashboard`       | Balance and recent payments                        | Yes              |
+| `/send-money`      | Send a payment                                     | Yes              |
+| `/request-money`   | Request a payment                                  | Yes              |
+| `/transactions`    | Transaction history                                | Yes              |
+| `/profile`         | Profile                                            | Yes              |
+| `/settings`        | Settings and password change                       | Yes              |
 
-```bash
-# Run all tests
-npm test
+## Talking to the backend
 
-# Run tests with coverage
-npm test -- --coverage
+Requests go to the relative path `/api`, which is forwarded to the gateway.
 
-# Run tests in watch mode
-npm run test:watch
-```
+| Environment  | Forwarded by        | Target                    |
+| ------------ | ------------------- | ------------------------- |
+| Development  | `src/setupProxy.js` | `http://localhost:8002`   |
+| Docker image | `nginx.conf`        | `http://api-gateway:8002` |
 
-## Project Structure
+The `REACT_APP_*` entries in `.env.example` are not read by the code. To point at
+another gateway, edit the file in the table above.
 
-```
-web-frontend/
-├── public/                 # Static assets
-├── src/
-│   ├── components/        # Reusable UI components
-│   │   ├── AnimationComponents.jsx
-│   │   ├── Footer.jsx
-│   │   ├── Navbar.jsx
-│   │   ├── PageLoader.jsx
-│   │   └── PageTransition.jsx
-│   ├── pages/            # Page components
-│   │   ├── AboutPage.jsx
-│   │   ├── Dashboard.jsx
-│   │   ├── HelpCenter.jsx
-│   │   ├── Homepage.jsx
-│   │   ├── Login.jsx
-│   │   ├── NotFound.jsx
-│   │   ├── PricingPage.jsx
-│   │   ├── Register.jsx
-│   │   └── SendMoney.jsx
-│   ├── services/         # API and business logic
-│   │   └── api.js
-│   ├── theme/           # Theme configuration
-│   │   └── ThemeConfig.jsx
-│   ├── App.jsx          # Main app component
-│   └── index.js         # Entry point
-├── .env.example         # Environment variables template
-├── package.json         # Dependencies and scripts
-└── README.md           # This file
-```
+| Action                          | Request                              |
+| ------------------------------- | ------------------------------------ |
+| Register                        | `POST /api/users/register`           |
+| Sign in (username and password) | `POST /api/users/login`              |
+| Update profile                  | `PUT /api/users/profile`             |
+| Change password                 | `POST /api/users/change-password`    |
+| Balance                         | `GET /api/payments/balance`          |
+| Payment history                 | `GET /api/payments`                  |
+| Send money                      | `POST /api/payments`                 |
+| List and create money requests  | `GET`, `POST /api/payments/requests` |
 
-## Environment Variables
+| Session behaviour        | Detail                                              |
+| ------------------------ | --------------------------------------------------- |
+| Token storage            | JWT in `localStorage`, sent as a `Bearer` header    |
+| Expired or invalid token | A `401` clears the session and opens `/login`       |
+| Device identifier        | Random ID sent as `X-Device-Id` for fraud screening |
 
-Create a `.env` file in the root directory with the following variables:
+## Project structure
 
-```env
-REACT_APP_API_BASE_URL=http://localhost:8002
-REACT_APP_API_GATEWAY_URL=http://localhost:8002
-REACT_APP_ENABLE_DEMO_MODE=false
-```
-
-## API Integration
-
-The frontend connects to the PayNext backend API Gateway (default: http://localhost:8002).
-
-### Endpoints Used
-
-- **Authentication**: `/api/auth/login`, `/api/auth/register`
-- **User Management**: `/api/users/me`, `/api/users/profile`
-- **Payments**: `/api/payments/send`, `/api/payments/balance`
-- **Transactions**: `/api/users/transactions`
-
-## Key Features
-
-### Authentication
-
-- Email/password login and registration
-- JWT token-based authentication
-- Automatic token refresh
-- Protected routes
-
-### Dashboard
-
-- Account balance overview
-- Recent transactions
-- Quick stats and analytics
-- Payment methods management
-
-### Payments
-
-- Multi-step payment flow
-- Recipient selection
-- Amount validation
-- Payment method selection
-- Transaction confirmation
-
-### User Experience
-
-- Smooth page transitions
-- Loading states
-- Error handling
-- Responsive design
-- Accessibility features
-
-## Browser Support
-
-- Chrome (latest 2 versions)
-- Firefox (latest 2 versions)
-- Safari (latest 2 versions)
-- Edge (latest 2 versions)
-
-## Performance
-
-- Code splitting for optimal loading
-- Lazy loading of routes
-- Optimized bundle size
-- Progressive Web App (PWA) ready
-
-## Security
-
-- HTTPS in production
-- Secure HTTP-only cookies
-- XSS protection
-- CSRF protection
-- Content Security Policy
-
-## Contributing
-
-1. Create a feature branch
-2. Make your changes
-3. Add/update tests
-4. Ensure all tests pass
-5. Submit a pull request
+| Path                                     | Contents                                                 |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `public/`                                | Static files and web manifest                            |
+| `src/App.jsx`                            | Routes                                                   |
+| `src/pages/`                             | One component per page                                   |
+| `src/components/`                        | Navbar, footer, route guard, error boundary, transitions |
+| `src/services/`                          | Axios client, service wrappers and payment mapper        |
+| `src/theme/`                             | Material UI theme                                        |
+| `src/__tests__/` and nested `__tests__/` | Tests                                                    |
+| `Dockerfile`, `nginx.conf`               | Production image                                         |
 
 ## Troubleshooting
 
-### Cannot connect to backend
-
-- Verify backend is running on http://localhost:8002
-- Check REACT_APP_API_BASE_URL in .env
-- Ensure CORS is configured on backend
-
-### Build fails
-
-- Clear node_modules and package-lock.json
-- Run `npm install` again
-- Check Node.js version (should be 16+)
-
-### Tests failing
-
-- Ensure all dependencies are installed
-- Check for syntax errors
-- Verify mock data matches expected structure
+| Problem                        | What to check                                 |
+| ------------------------------ | --------------------------------------------- |
+| Requests fail in development   | The gateway is running on port 8002           |
+| Dependency conflict on install | Use `--legacy-peer-deps`                      |
+| Sent back to the sign-in page  | The token has expired; sign in again          |
+| Container cannot reach the API | It shares a Docker network with `api-gateway` |
 
 ## License
 
-MIT License - see LICENSE file for details
+MIT. See [LICENSE](../LICENSE).
