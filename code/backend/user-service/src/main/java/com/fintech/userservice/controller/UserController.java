@@ -227,6 +227,49 @@ public class UserController {
     return ResponseEntity.ok(buildUserMap(user));
   }
 
+  /** Deactivates (soft-deletes) an account. Allowed for the owner and for administrators. */
+  @DeleteMapping("/{id}")
+  public ResponseEntity<?> deactivateUser(@PathVariable Long id, Authentication authentication) {
+    if (!isSelfOrAdmin(authentication, id)) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Forbidden"));
+    }
+    User user = userService.deactivate(id);
+    if (user == null) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(Map.of("error", "User not found with id: " + id));
+    }
+    return ResponseEntity.ok(Map.of("message", "Account deactivated"));
+  }
+
+  /** Changes the caller's password after re-checking the current one. */
+  @PostMapping("/change-password")
+  public ResponseEntity<?> changePassword(
+      @AuthenticationPrincipal UserPrincipal principal, @RequestBody Map<String, String> body) {
+    if (principal == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Unauthorized"));
+    }
+    String current = body.get("currentPassword");
+    String next = body.get("newPassword");
+    if (current == null || current.isBlank() || next == null || next.isBlank()) {
+      return ResponseEntity.badRequest()
+          .body(Map.of("error", "currentPassword and newPassword are required"));
+    }
+    try {
+      authenticationManager.authenticate(
+          new UsernamePasswordAuthenticationToken(principal.getUsername(), current));
+    } catch (BadCredentialsException e) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(Map.of("error", "Current password is incorrect"));
+    }
+    try {
+      PasswordValidator.validate(next);
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+    }
+    userService.changePassword(principal.getId(), next);
+    return ResponseEntity.ok(Map.of("message", "Password changed"));
+  }
+
   private static boolean isSelfOrAdmin(Authentication authentication, Long id) {
     if (authentication == null) {
       return false;

@@ -20,7 +20,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-
 # SQLite (local dev) only auto-increments INTEGER primary keys.
 _PK = BigInteger().with_variant(Integer, "sqlite")
 

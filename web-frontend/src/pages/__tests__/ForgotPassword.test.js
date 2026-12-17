@@ -41,7 +41,7 @@ describe("ForgotPassword Page", () => {
     });
   });
 
-  test("shows success message after valid submission", async () => {
+  test("explains that e-mail reset is not available", async () => {
     render(<MockForgotPassword />);
     fireEvent.change(screen.getByLabelText(/Email Address/i), {
       target: { value: "test@example.com" },
@@ -50,7 +50,7 @@ describe("ForgotPassword Page", () => {
     await waitFor(
       () => {
         expect(
-          screen.getByText(/Password reset instructions/i),
+          screen.getByText(/not available in this version/i),
         ).toBeInTheDocument();
       },
       { timeout: 3000 },

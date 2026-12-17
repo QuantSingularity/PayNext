@@ -1,88 +1,51 @@
-# PayNext Documentation Index
+# PayNext Documentation
 
-PayNext is a robust, cloud-native payment processing platform built with microservices architecture, offering secure transaction processing, AI-powered fraud detection, and comprehensive financial analytics. The platform supports multiple payment methods, currencies, and provides rich APIs for developers.
+PayNext is a proof-of-concept payment platform: Spring Boot microservices behind
+an API gateway, Python machine-learning services for fraud screening and
+analytics, a React web app and an Expo mobile app. It is a bachelor's thesis
+project (ELTE Faculty of Informatics) and does not move real money.
 
-## Quick Start
+## Quick start
 
-Get started with PayNext in 3 simple steps:
-
-1. **Clone & Setup**: `git clone https://github.com/abrar2030/ELTE-Thesis.git && cd PayNext`
-2. **Start Services**: `docker-compose up -d` (for Docker) or `./scripts/paynext.sh build && ./scripts/paynext.sh start` (for local)
-3. **Access Dashboard**: Open `http://localhost:3000` in your browser
-
-## Table of Contents
-
-### Getting Started
-
-- [Installation Guide](INSTALLATION.md) - System requirements, installation options, and environment setup
-- [Quick Usage Guide](USAGE.md) - Common usage patterns for CLI and API
-- [Configuration](CONFIGURATION.md) - Complete configuration reference
-
-### Development
-
-- [API Reference](API.md) - REST API documentation with examples
-- [CLI Reference](CLI.md) - Command-line tool documentation
-- [Architecture Overview](architecture.md) - System design and component interaction
-- [Feature Matrix](FEATURE_MATRIX.md) - Complete feature listing with versions
-
-### Examples
-
-- [Example 1: User Registration & Authentication](examples/01-user-registration.md)
-- [Example 2: Processing Payments](examples/02-payment-processing.md)
-- [Example 3: Fraud Detection Integration](examples/03-fraud-detection.md)
-- [Example 4: ML Services Integration](examples/04-ml-services.md)
-- [Example 5: Kubernetes Deployment](examples/05-kubernetes-deployment.md)
-
-### Operations
-
-- [Troubleshooting Guide](TROUBLESHOOTING.md) - Common issues and solutions
-- [Contributing Guide](CONTRIBUTING.md) - How to contribute to the project
-- [Security Architecture](architecture.md#security-architecture) - Authentication, RBAC, encryption and compliance
-
-## Project Structure
-
-```
-PayNext/
-├── backend/              # Spring Boot microservices
-│   ├── eureka-server/   # Service discovery
-│   ├── api-gateway/     # API gateway with routing
-│   ├── user-service/    # User management
-│   ├── payment-service/ # Payment processing
-│   ├── notification-service/  # Notifications
-│   └── fraud-detection-service/  # Fraud detection
-├── ml_services/         # Python ML services
-│   ├── fraud/          # Fraud detection models
-│   ├── credit_scoring/ # Credit scoring
-│   ├── churn/          # Churn prediction
-│   ├── recommendation/ # Recommendation engine
-│   └── categorization/ # Transaction categorization
-├── web-frontend/       # React web dashboard
-├── mobile-frontend/    # Next.js mobile app
-├── infrastructure/     # Terraform & Kubernetes configs
-└── scripts/           # Automation scripts
+```bash
+git clone https://github.com/abrar2030/ELTE-Thesis.git
+cd ELTE-Thesis/code
+cp .env.example .env        # set JWT_SECRET before exposing anything
+docker compose up -d        # backend; gateway on http://localhost:8002
+cd ../web-frontend && npm install --legacy-peer-deps && npm start
 ```
 
-## Key Features
+## Documents
 
-| Category      | Features                                                                          |
-| ------------- | --------------------------------------------------------------------------------- |
-| **Payments**  | Multi-currency, recurring billing, split payments, payment links                  |
-| **Security**  | PCI DSS compliance, AI fraud detection, tokenization, 2FA, end-to-end encryption  |
-| **ML/AI**     | Fraud detection, credit scoring, churn prediction, transaction categorization     |
-| **Analytics** | Real-time dashboards, custom reports, data export (CSV/PDF/Excel)                 |
-| **DevOps**    | Docker/Kubernetes deployment, CI/CD pipelines, monitoring with Prometheus/Grafana |
+| Document                                 | Content                                 |
+| ---------------------------------------- | --------------------------------------- |
+| [INSTALLATION.md](INSTALLATION.md)       | Prerequisites and setup                 |
+| [USAGE.md](USAGE.md)                     | Using the platform                      |
+| [API.md](API.md)                         | HTTP API as implemented                 |
+| [architecture.md](architecture.md)       | Design and data flow                    |
+| [FEATURE_MATRIX.md](FEATURE_MATRIX.md)   | What is implemented, partial or planned |
+| [CONFIGURATION.md](CONFIGURATION.md)     | Settings and environment variables      |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Common problems                         |
 
-## Technology Stack
+Some guides (USAGE, CLI, CONFIGURATION, TROUBLESHOOTING, `examples/`) were
+written before the implementation settled and may mention features that are only
+planned; [FEATURE_MATRIX.md](FEATURE_MATRIX.md) is the authority.
 
-- **Backend**: Java 17, Spring Boot 3.2.0, Spring Cloud 2023.0.0
-- **Databases**: MySQL, MongoDB, Redis
-- **Messaging**: RabbitMQ, Kafka
-- **Frontend**: React 18, TypeScript, Material-UI, Next.js 15
-- **ML Services**: Python, FastAPI, scikit-learn, TensorFlow
-- **Infrastructure**: Docker, Kubernetes, Terraform, Helm
+## Ports
 
-## Support & Resources
+| Stack                                 | user-service | payment-service | notification-service |
+| ------------------------------------- | ------------ | --------------- | -------------------- |
+| Developer (`code/docker-compose.yml`) | 8003         | 8004            | 8005                 |
+| Infrastructure / Helm                 | 8000         | 8003            | 8004                 |
 
-- **GitHub Repository**: [https://github.com/elte-thesis/PayNext](https://github.com/elte-thesis/PayNext)
-- **Issues**: Report bugs and request features via GitHub Issues
-- **License**: MIT License
+The gateway (8002) and Eureka (8001) use the same ports in both stacks. Do not
+mix the two stacks.
+
+## Technology
+
+Java 17, Spring Boot 3.2, Spring Cloud (Gateway, Eureka, OpenFeign),
+Resilience4j, Python 3.11 / FastAPI / scikit-learn / TensorFlow, MySQL (developer
+stack) or PostgreSQL (infrastructure stack), Redis, Kafka, React 18, Expo,
+Docker, Kubernetes/Helm, Terraform, Ansible, GitHub Actions.
+
+Repository: https://github.com/abrar2030/ELTE-Thesis

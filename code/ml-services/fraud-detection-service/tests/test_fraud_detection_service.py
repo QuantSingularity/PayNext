@@ -275,8 +275,14 @@ class TestGeolocationScore(unittest.TestCase):
     def test_high_risk_country(self):
         cache_mock.get.return_value = None
         self.assertGreaterEqual(
-            svc._geolocation_score("u1", _req(location_country="XX"), _mock_db(None)),
+            svc._geolocation_score("u1", _req(location_country="KP"), _mock_db(None)),
             0.4,
+        )
+
+    def test_empty_country_is_not_high_risk(self):
+        cache_mock.get.return_value = None
+        self.assertEqual(
+            svc._geolocation_score("u1", _req(location_country=""), _mock_db(None)), 0.0
         )
 
     def test_normal_country(self):
@@ -320,6 +326,22 @@ class TestMarkTransactionFraud(unittest.TestCase):
         a = MagicMock()
         svc.mark_transaction_fraud("t", False, "analyst", None, self._db(a))
         self.assertEqual(a.fraud_status, FraudStatus.FALSE_POSITIVE)
+
+
+class TestMlNormalisation(unittest.TestCase):
+    def test_ordinary_payment_has_no_baseline_score(self):
+        self.assertEqual(svc._normalise_isolation(-0.12), 0.0)
+        self.assertEqual(svc._normalise_reconstruction(0.0), 0.0)
+
+    def test_scores_grow_with_anomaly_and_stay_in_range(self):
+        self.assertAlmostEqual(svc._normalise_isolation(0.25), 0.5)
+        self.assertEqual(svc._normalise_isolation(0.9), 1.0)
+        low = svc._normalise_reconstruction(0.1)
+        high = svc._normalise_reconstruction(5.0)
+        self.assertTrue(0.0 < low < high < 1.0)
+
+    def test_negative_reconstruction_error_is_treated_as_zero(self):
+        self.assertEqual(svc._normalise_reconstruction(-1.0), 0.0)
 
 
 if __name__ == "__main__":

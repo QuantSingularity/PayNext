@@ -4,7 +4,12 @@
 // first pass and are finalized during the integration phase against the API gateway;
 // the app defaults to the mock client in development, so it runs without a backend.
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  getDeviceId,
+  getSecureItem,
+  removeSecureItem,
+  setSecureItem,
+} from "./secure-token";
 
 // ----- Types -----
 
@@ -79,9 +84,9 @@ const TOKEN_KEY = "auth_token";
 const BASE_URL =
   process.env.EXPO_PUBLIC_API_GATEWAY_URL ?? "http://localhost:8002/api";
 
-// Mock data is used unless the app is explicitly running against a real backend.
-export const useMockData =
-  (process.env.EXPO_PUBLIC_ENV ?? "development") === "development";
+// The real backend is used by default. Set EXPO_PUBLIC_USE_MOCK_DATA=true to
+// demonstrate the app with built-in sample data and no backend.
+export const useMockData = process.env.EXPO_PUBLIC_USE_MOCK_DATA === "true";
 
 // ----- Real client -----
 
@@ -130,17 +135,17 @@ class ApiClient implements PayNextApi {
   private token: string | null = null;
 
   async loadToken(): Promise<void> {
-    this.token = await AsyncStorage.getItem(TOKEN_KEY);
+    this.token = await getSecureItem(TOKEN_KEY);
   }
 
   async setToken(token: string): Promise<void> {
     this.token = token;
-    await AsyncStorage.setItem(TOKEN_KEY, token);
+    await setSecureItem(TOKEN_KEY, token);
   }
 
   async clearToken(): Promise<void> {
     this.token = null;
-    await AsyncStorage.removeItem(TOKEN_KEY);
+    await removeSecureItem(TOKEN_KEY);
   }
 
   private async request<T>(
@@ -150,6 +155,7 @@ class ApiClient implements PayNextApi {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        "X-Device-Id": await getDeviceId(),
       };
       if (this.token) {
         headers.Authorization = `Bearer ${this.token}`;

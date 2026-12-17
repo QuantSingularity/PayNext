@@ -1,5 +1,7 @@
 # Usage Guide
 
+> **Documentation status:** parts of this guide were written before the implementation settled and may describe features that are only planned (for example refunds, recurring payments, SMS or RabbitMQ). [FEATURE_MATRIX.md](FEATURE_MATRIX.md) and [API.md](API.md) describe what the code does today.
+
 This document covers typical usage patterns for PayNext, including CLI operations, API usage, and common workflows.
 
 ## Table of Contents
@@ -138,7 +140,7 @@ docker-compose up -d
 
 ```bash
 # Start specific services
-docker-compose up -d mysql redis rabbitmq
+docker-compose up -d mysql redis
 
 # Rebuild and restart service
 docker-compose build payment-service

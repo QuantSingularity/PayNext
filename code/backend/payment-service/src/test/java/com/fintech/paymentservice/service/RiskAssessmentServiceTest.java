@@ -10,12 +10,17 @@ import com.fintech.paymentservice.model.Payment;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @ExtendWith(MockitoExtension.class)
 class RiskAssessmentServiceTest {
@@ -96,5 +101,43 @@ class RiskAssessmentServiceTest {
     service.assess(payment, List.of());
 
     assertEquals("DECLINED", payment.getStatus());
+  }
+
+  @AfterEach
+  void clearRequest() {
+    RequestContextHolder.resetRequestAttributes();
+  }
+
+  @Test
+  void clientContext_shouldBeForwardedToFraudService() {
+    fraudReturns("APPROVED");
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader("X-Forwarded-For", "198.51.100.9, 203.0.113.7");
+    request.addHeader("X-Device-Id", "device-123");
+    request.addHeader("X-Client-Country", "HU");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+    service.assess(payment, List.of());
+
+    ArgumentCaptor<FraudDetectionClient.AnalysisRequest> captor =
+        ArgumentCaptor.forClass(FraudDetectionClient.AnalysisRequest.class);
+    verify(fraudClient).analyze(captor.capture());
+    assertEquals("203.0.113.7", captor.getValue().ipAddress());
+    assertEquals("device-123", captor.getValue().deviceFingerprint());
+    assertEquals("HU", captor.getValue().locationCountry());
+    assertNull(captor.getValue().locationCity());
+  }
+
+  @Test
+  void noRequest_shouldSendNoClientContext() {
+    fraudReturns("APPROVED");
+
+    service.assess(payment, List.of());
+
+    ArgumentCaptor<FraudDetectionClient.AnalysisRequest> captor =
+        ArgumentCaptor.forClass(FraudDetectionClient.AnalysisRequest.class);
+    verify(fraudClient).analyze(captor.capture());
+    assertNull(captor.getValue().ipAddress());
+    assertNull(captor.getValue().deviceFingerprint());
   }
 }

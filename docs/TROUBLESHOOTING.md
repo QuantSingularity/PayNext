@@ -1,5 +1,7 @@
 # Troubleshooting Guide
 
+> **Documentation status:** parts of this guide were written before the implementation settled and may describe features that are only planned (for example refunds, recurring payments, SMS or RabbitMQ). [FEATURE_MATRIX.md](FEATURE_MATRIX.md) and [API.md](API.md) describe what the code does today.
+
 Common issues and solutions for PayNext platform.
 
 ## Table of Contents
@@ -358,7 +360,7 @@ curl http://localhost:8003/actuator/health  # User Service
 
 ## Getting Help
 
-- **GitHub Issues**: [Report bugs](https://github.com/elte-thesis/PayNext/issues)
+- **GitHub Issues**: [Report bugs](https://github.com/abrar2030/ELTE-Thesis/issues)
 - **Documentation**: [Full docs](README.md)
 - **Logs**: Always include logs when reporting issues
 

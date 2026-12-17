@@ -176,4 +176,35 @@ class UserServiceImplTest {
     assertNull(userService.findById(999L));
     verify(userRepository).findById(999L);
   }
+
+  // ── deactivate / changePassword ────────────────────────────────────────────
+
+  @Test
+  void deactivate_shouldDisableAccount() {
+    when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+    when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+    User result = userService.deactivate(1L);
+
+    assertFalse(result.isEnabled());
+  }
+
+  @Test
+  void deactivate_shouldReturnNullForUnknownUser() {
+    when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+    assertNull(userService.deactivate(99L));
+    verify(userRepository, never()).save(any());
+  }
+
+  @Test
+  void changePassword_shouldStoreEncodedPassword() {
+    when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+    when(passwordEncoder.encode("NewPass1@")).thenReturn("encodedNew");
+    when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+    User result = userService.changePassword(1L, "NewPass1@");
+
+    assertEquals("encodedNew", result.getPassword());
+  }
 }

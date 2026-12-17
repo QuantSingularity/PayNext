@@ -29,7 +29,7 @@ Provide the **AWS Access Key**, **Secret Access Key**, **Default Region**, and *
 Navigate to the IaC directory and initialize Terraform to download the necessary providers and modules.
 
 ```bash
-cd /path/to/PayNext/iac
+cd /path/to/ELTE-Thesis/infrastructure/terraform
 terraform init
 ```
 

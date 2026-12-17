@@ -25,73 +25,8 @@ import {
   AnimatedElement,
   StaggeredList,
 } from "../components/AnimationComponents";
-import { simulateApiCall } from "../services/api";
-
-const MOCK_TRANSACTIONS = [
-  {
-    id: "tx1",
-    type: "incoming",
-    amount: 1250.0,
-    date: "2025-04-10T14:32:21",
-    description: "Salary payment",
-    sender: "Acme Corp",
-    status: "completed",
-  },
-  {
-    id: "tx2",
-    type: "outgoing",
-    amount: 42.5,
-    date: "2025-04-09T09:15:00",
-    description: "Coffee shop",
-    recipient: "Starbucks",
-    status: "completed",
-  },
-  {
-    id: "tx3",
-    type: "outgoing",
-    amount: 850.0,
-    date: "2025-04-05T18:22:10",
-    description: "Rent payment",
-    recipient: "Property Management Inc",
-    status: "completed",
-  },
-  {
-    id: "tx4",
-    type: "incoming",
-    amount: 125.0,
-    date: "2025-04-03T12:05:45",
-    description: "Refund",
-    sender: "Amazon",
-    status: "completed",
-  },
-  {
-    id: "tx5",
-    type: "outgoing",
-    amount: 35.99,
-    date: "2025-04-01T20:15:30",
-    description: "Subscription",
-    recipient: "Netflix",
-    status: "completed",
-  },
-  {
-    id: "tx6",
-    type: "outgoing",
-    amount: 200.0,
-    date: "2025-03-28T11:00:00",
-    description: "Transfer to savings",
-    recipient: "Chase Savings",
-    status: "pending",
-  },
-  {
-    id: "tx7",
-    type: "incoming",
-    amount: 75.0,
-    date: "2025-03-25T16:45:00",
-    description: "Freelance payment",
-    sender: "Client XYZ",
-    status: "completed",
-  },
-];
+import { paymentService } from "../services/api";
+import { toCsv, toTransactions } from "../services/paymentMapper";
 
 const TransactionHistory = () => {
   const [transactions, setTransactions] = useState([]);
@@ -104,11 +39,8 @@ const TransactionHistory = () => {
       setLoading(true);
       setError("");
       try {
-        const response = await simulateApiCall(
-          { transactions: MOCK_TRANSACTIONS },
-          800,
-        );
-        setTransactions(response.data.transactions);
+        const payments = await paymentService.getPaymentHistory();
+        setTransactions(toTransactions(payments));
       } catch (err) {
         console.error("Failed to load transactions:", err);
         setError("Failed to load transactions. Please try again.");
@@ -137,19 +69,35 @@ const TransactionHistory = () => {
 
   const filteredTransactions = transactions.filter((tx) => {
     if (filter === "all") return true;
-    if (filter === "incoming") return tx.type === "incoming";
-    if (filter === "outgoing") return tx.type === "outgoing";
-    if (filter === "pending") return tx.status === "pending";
+    if (filter === "accepted") return tx.rawStatus === "PENDING";
+    if (filter === "review") return tx.rawStatus === "UNDER_REVIEW";
+    if (filter === "declined") return tx.rawStatus === "DECLINED";
     return true;
   });
 
-  const totalIncoming = transactions
-    .filter((tx) => tx.type === "incoming" && tx.status === "completed")
+  const totalSent = transactions
+    .filter((tx) => tx.rawStatus === "PENDING")
     .reduce((sum, tx) => sum + tx.amount, 0);
 
-  const totalOutgoing = transactions
-    .filter((tx) => tx.type === "outgoing" && tx.status === "completed")
+  const totalHeld = transactions
+    .filter((tx) => tx.rawStatus === "UNDER_REVIEW")
     .reduce((sum, tx) => sum + tx.amount, 0);
+
+  const declinedCount = transactions.filter(
+    (tx) => tx.rawStatus === "DECLINED",
+  ).length;
+
+  const exportCsv = () => {
+    const blob = new Blob([toCsv(filteredTransactions)], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "paynext-transactions.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -176,10 +124,10 @@ const TransactionHistory = () => {
               }}
             >
               <Typography variant="body2" sx={{ opacity: 0.85, mb: 1 }}>
-                Total Received
+                Total Sent
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: "bold" }}>
-                {formatCurrency(totalIncoming)}
+                {formatCurrency(totalSent)}
               </Typography>
             </Paper>
           </AnimatedElement>
@@ -196,10 +144,10 @@ const TransactionHistory = () => {
               }}
             >
               <Typography variant="body2" sx={{ opacity: 0.85, mb: 1 }}>
-                Total Sent
+                Held for Review
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: "bold" }}>
-                {formatCurrency(totalOutgoing)}
+                {formatCurrency(totalHeld)}
               </Typography>
             </Paper>
           </AnimatedElement>
@@ -216,10 +164,10 @@ const TransactionHistory = () => {
               }}
             >
               <Typography variant="body2" sx={{ opacity: 0.85, mb: 1 }}>
-                Net Flow
+                Declined
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: "bold" }}>
-                {formatCurrency(totalIncoming - totalOutgoing)}
+                {declinedCount}
               </Typography>
             </Paper>
           </AnimatedElement>
@@ -253,11 +201,19 @@ const TransactionHistory = () => {
                   onChange={(e) => setFilter(e.target.value)}
                 >
                   <MenuItem value="all">All</MenuItem>
-                  <MenuItem value="incoming">Incoming</MenuItem>
-                  <MenuItem value="outgoing">Outgoing</MenuItem>
-                  <MenuItem value="pending">Pending</MenuItem>
+                  <MenuItem value="accepted">Accepted</MenuItem>
+                  <MenuItem value="review">Under review</MenuItem>
+                  <MenuItem value="declined">Declined</MenuItem>
                 </Select>
               </FormControl>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={exportCsv}
+                disabled={filteredTransactions.length === 0}
+              >
+                Export CSV
+              </Button>
             </Box>
           </Box>
 
@@ -350,9 +306,11 @@ const TransactionHistory = () => {
                           label={transaction.status}
                           size="small"
                           color={
-                            transaction.status === "completed"
+                            transaction.rawStatus === "PENDING"
                               ? "success"
-                              : "warning"
+                              : transaction.rawStatus === "DECLINED"
+                                ? "error"
+                                : "warning"
                           }
                           sx={{ mt: 0.5 }}
                         />

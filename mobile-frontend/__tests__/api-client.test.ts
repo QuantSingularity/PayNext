@@ -1,5 +1,11 @@
 import { mockApiClient, useMockData } from "../lib/api-client";
 
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(() => Promise.resolve(null)),
+  setItemAsync: jest.fn(() => Promise.resolve()),
+  deleteItemAsync: jest.fn(() => Promise.resolve()),
+}));
+
 jest.mock("@react-native-async-storage/async-storage", () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
   setItem: jest.fn(() => Promise.resolve()),
@@ -7,8 +13,8 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 describe("mockApiClient", () => {
-  it("defaults to mock data in development", () => {
-    expect(useMockData).toBe(true);
+  it("uses the real backend unless sample data is requested", () => {
+    expect(useMockData).toBe(false);
   });
 
   it("logs in with credentials and returns a token and user", async () => {

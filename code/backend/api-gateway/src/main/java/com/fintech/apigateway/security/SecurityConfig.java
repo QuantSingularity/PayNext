@@ -19,6 +19,11 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 @EnableReactiveMethodSecurity
 public class SecurityConfig {
 
+  /** Comma-separated origins allowed to call the gateway from a browser (CORS_ALLOWED_ORIGINS). */
+  @org.springframework.beans.factory.annotation.Value(
+      "${cors.allowed-origins:http://localhost:3000,http://localhost:8081,http://localhost:19006}")
+  private String allowedOrigins;
+
   @Autowired private JwtAuthenticationFilter jwtAuthenticationFilter;
 
   @Autowired private JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
@@ -52,11 +57,12 @@ public class SecurityConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOriginPatterns(List.of("*"));
+    configuration.setAllowedOriginPatterns(
+        Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList());
     configuration.setAllowedMethods(
         Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
     configuration.setAllowedHeaders(
-        Arrays.asList("Authorization", "Content-Type", "X-Requested-With"));
+        Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "X-Device-Id"));
     configuration.setAllowCredentials(false);
     configuration.setMaxAge(3600L);
 

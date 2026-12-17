@@ -16,7 +16,7 @@ import { Link as RouterLink } from "react-router-dom";
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
+  const loading = false; // no network call is made any more
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
@@ -35,16 +35,9 @@ const ForgotPassword = () => {
       return;
     }
 
-    setLoading(true);
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      setSuccess(true);
-    } catch (err) {
-      setError("Failed to send reset email. Please try again.");
-      console.error("Forgot password error:", err);
-    } finally {
-      setLoading(false);
-    }
+    // The backend has no password-reset endpoint yet, so no e-mail is sent.
+    // Say so instead of pretending, and point the user to a working route.
+    setSuccess(true);
   };
 
   return (
@@ -84,9 +77,11 @@ const ForgotPassword = () => {
 
           {success ? (
             <Box sx={{ textAlign: "center" }}>
-              <Alert severity="success" sx={{ mb: 3 }}>
-                Password reset instructions have been sent to{" "}
-                <strong>{email}</strong>. Please check your inbox.
+              <Alert severity="info" sx={{ mb: 3 }}>
+                Password reset by e-mail is not available in this version, so
+                nothing was sent to <strong>{email}</strong>. If you are signed
+                in you can change your password under Settings; otherwise please
+                contact support or an administrator.
               </Alert>
               <Link component={RouterLink} to="/login" variant="body2">
                 Back to Sign In

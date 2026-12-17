@@ -43,7 +43,13 @@ _THRESHOLD_CRITICAL = float(os.getenv("FRAUD_THRESHOLD_CRITICAL", "0.8"))
 
 # Amounts of at least this size are never auto-approved. Zero disables.
 _REVIEW_AMOUNT = float(os.getenv("FRAUD_REVIEW_AMOUNT", "10000"))
-_HIGH_RISK_COUNTRIES = set(os.getenv("HIGH_RISK_COUNTRIES", "XX,YY,ZZ").split(","))
+# ISO 3166 alpha-2 codes. The default is the FATF "call for action" list at the time of
+# writing; operators must review it and override it through HIGH_RISK_COUNTRIES.
+_HIGH_RISK_COUNTRIES = {
+    c.strip().upper()
+    for c in os.getenv("HIGH_RISK_COUNTRIES", "KP,IR,MM").split(",")
+    if c.strip()
+}
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), "models")
 
@@ -123,6 +129,21 @@ def _encode(encoder, value: Any) -> Any:
         return -1
 
 
+def _normalise_isolation(raw: float) -> float:
+    """Map -decision_function of an isolation forest to [0, 1].
+
+    Inliers have a negative raw value and map to 0; the more anomalous a point,
+    the closer to 1 (a raw value of 0.5 or more saturates). A plain sigmoid
+    would give every ordinary payment a baseline of about 0.5.
+    """
+    return float(min(1.0, max(0.0, raw) * 2.0))
+
+
+def _normalise_reconstruction(mse: float) -> float:
+    """Map an autoencoder reconstruction error (>= 0) to [0, 1): 0 -> 0."""
+    return float(1.0 - np.exp(-max(0.0, mse)))
+
+
 def _compute_ml_score(req: Dict[str, Any]) -> Dict[str, float]:
     """
     Run the three ML models and return component scores plus the weighted
@@ -163,9 +184,8 @@ def _compute_ml_score(req: Dict[str, Any]) -> Dict[str, float]:
         recon = _fraud_model_ae.predict(scaled_df, verbose=0)
         ae_mse = float(np.mean(np.power(scaled_df.values - recon, 2), axis=1)[0])
 
-        # Normalise IF and AE scores to [0, 1] via sigmoid
-        if_norm = 1.0 / (1.0 + np.exp(-if_raw))
-        ae_norm = 1.0 / (1.0 + np.exp(-ae_mse))
+        if_norm = _normalise_isolation(if_raw)
+        ae_norm = _normalise_reconstruction(ae_mse)
 
         combined = rf_prob * 0.50 + if_norm * 0.25 + ae_norm * 0.25
         return {
@@ -325,7 +345,7 @@ def _geolocation_score(user_id: str, req: Dict, db: Session) -> float:
         score = 0.0
         country = req.get("location_country") or req.get("location", "")
 
-        if country in _HIGH_RISK_COUNTRIES:
+        if country and str(country).upper() in _HIGH_RISK_COUNTRIES:
             score += 0.40
 
         if profile:

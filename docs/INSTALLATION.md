@@ -51,7 +51,7 @@ Best for: Testing, development, quick demos
 ```bash
 # Clone repository
 git clone https://github.com/abrar2030/ELTE-Thesis.git
-cd PayNext
+cd ELTE-Thesis
 
 # Copy environment configuration
 cp backend/.env.example backend/.env
@@ -76,13 +76,13 @@ Best for: Active development, debugging, customization
 ```bash
 # 1. Clone and navigate
 git clone https://github.com/abrar2030/ELTE-Thesis.git
-cd PayNext
+cd ELTE-Thesis
 
 # 2. Install dependencies
 ./scripts/dev_environment_setup.sh
 
 # 3. Start infrastructure services
-docker-compose up -d mysql redis rabbitmq
+docker-compose up -d mysql redis
 
 # 4. Build and start backend services
 cd backend
@@ -119,7 +119,7 @@ See [Kubernetes Deployment](examples/05-kubernetes-deployment.md) for complete g
 
 ```bash
 git clone https://github.com/abrar2030/ELTE-Thesis.git
-cd PayNext
+cd ELTE-Thesis
 ```
 
 ### 2. Environment Configuration
@@ -160,7 +160,7 @@ docker-compose up -d
 
 ```bash
 # Start infrastructure
-docker-compose up -d mysql redis rabbitmq
+docker-compose up -d mysql redis
 
 # Build and start backend
 ./scripts/paynext.sh build

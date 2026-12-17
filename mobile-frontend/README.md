@@ -4,18 +4,18 @@ A full-featured mobile payment app built with **Expo (React Native)** and **Expo
 
 ## Tech Stack
 
-| Layer            | Technology                            |
-| ---------------- | ------------------------------------- |
-| Framework        | Expo SDK 51 + React Native 0.74       |
-| Navigation       | Expo Router v3 (file-based)           |
-| Auth Persistence | AsyncStorage                          |
-| Forms            | React Hook Form + Zod                 |
-| QR Scanning      | expo-camera (CameraView)              |
-| QR Generation    | react-native-qrcode-svg               |
-| Icons            | @expo/vector-icons (Ionicons)         |
-| Gradients        | expo-linear-gradient                  |
-| Clipboard        | expo-clipboard                        |
-| Sharing          | expo-sharing / React Native Share API |
+| Layer            | Technology                                                                    |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Framework        | Expo SDK 51 + React Native 0.74                                               |
+| Navigation       | Expo Router v3 (file-based)                                                   |
+| Auth Persistence | expo-secure-store (keychain/keystore) on iOS and Android; AsyncStorage on web |
+| Forms            | React Hook Form + Zod                                                         |
+| QR Scanning      | expo-camera (CameraView)                                                      |
+| QR Generation    | react-native-qrcode-svg                                                       |
+| Icons            | @expo/vector-icons (Ionicons)                                                 |
+| Gradients        | expo-linear-gradient                                                          |
+| Clipboard        | expo-clipboard                                                                |
+| Sharing          | expo-sharing / React Native Share API                                         |
 
 ---
 
@@ -70,7 +70,7 @@ paynext-expo/
 │   ├── QrScanner.tsx        # Native camera QR scanner
 │   └── ErrorBoundary.tsx    # React class error boundary
 ├── contexts/
-│   └── AuthContext.tsx      # Auth state + AsyncStorage
+│   └── AuthContext.tsx      # Auth state (token read via lib/secure-token.ts)
 ├── hooks/
 │   ├── useToast.ts
 │   └── useColorScheme.ts
@@ -93,7 +93,7 @@ paynext-expo/
 - **Send Money** - recipient, amount (with quick-pick pills), memo, success banner
 - **Request Money** - generates QR code, copy/share link
 - **Transaction History** - search, filter by type (all/received/sent), summary cards
-- **Profile** - edit profile, settings toggles (notifications, biometric), logout
+- **Profile** - edit profile, settings toggles (notifications), logout
 
 ### ✅ UX / Quality
 
@@ -103,7 +103,7 @@ paynext-expo/
 - **Quick amount pills** on Send screen (missing in original)
 - **Auth guard** - unauthenticated users redirected to login
 - **Error boundaries** for crash recovery
-- **AsyncStorage** replaces `localStorage` for token persistence
+- The token is kept in the platform keychain/keystore (`lib/secure-token.ts`); the browser build falls back to AsyncStorage
 - Mock API always succeeds (original had random 80% success rate - fixed)
 - `useMockData` flag fixed to work correctly in dev
 
@@ -125,13 +125,13 @@ paynext-expo/
 
 ## Environment Variables
 
-| Variable                      | Default                     | Description                        |
-| ----------------------------- | --------------------------- | ---------------------------------- |
-| `EXPO_PUBLIC_API_BASE_URL`    | `http://localhost:8080`     | Backend base URL                   |
-| `EXPO_PUBLIC_API_GATEWAY_URL` | `http://localhost:8080/api` | API Gateway URL                    |
-| `EXPO_PUBLIC_ENV`             | -                           | Set to `development` for mock data |
+| Variable                      | Default                     | Description                                                      |
+| ----------------------------- | --------------------------- | ---------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_BASE_URL`    | `http://localhost:8080`     | Backend base URL                                                 |
+| `EXPO_PUBLIC_API_GATEWAY_URL` | `http://localhost:8080/api` | API Gateway URL                                                  |
+| `EXPO_PUBLIC_USE_MOCK_DATA`   | `false`                     | Set to `true` to use built-in sample data instead of the backend |
 
-> **Note:** In development (`__DEV__` = true), mock data is always used regardless of the env var.
+> **Note:** The real backend is used by default. Sample data is only used when `EXPO_PUBLIC_USE_MOCK_DATA=true`.
 
 ---
 

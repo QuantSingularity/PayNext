@@ -20,6 +20,9 @@ public class PaymentRequest {
 
   @Column private String description;
 
+  /** Who is asked to pay: an e-mail address, phone number or PayNext ID (free text). */
+  @Column private String payer;
+
   @Column(nullable = false)
   private String status;
 
@@ -36,6 +39,14 @@ public class PaymentRequest {
     if (status == null || status.isBlank()) {
       status = "PENDING";
     }
+  }
+
+  public String getPayer() {
+    return payer;
+  }
+
+  public void setPayer(String payer) {
+    this.payer = payer;
   }
 
   public Long getId() {

@@ -47,4 +47,24 @@ public class UserServiceImpl implements UserService {
   public User findById(Long id) {
     return userRepository.findById(id).orElse(null);
   }
+
+  @Override
+  public User deactivate(Long id) {
+    User user = userRepository.findById(id).orElse(null);
+    if (user == null) {
+      return null;
+    }
+    user.setEnabled(false);
+    return userRepository.save(user);
+  }
+
+  @Override
+  public User changePassword(Long id, String newPassword) {
+    User user = userRepository.findById(id).orElse(null);
+    if (user == null) {
+      return null;
+    }
+    user.setPassword(passwordEncoder.encode(newPassword));
+    return userRepository.save(user);
+  }
 }

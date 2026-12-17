@@ -23,12 +23,20 @@ import { AnimatedElement } from "../components/AnimationComponents";
 import api from "../services/api";
 
 const SettingsPage = () => {
-  const [notifications, setNotifications] = useState({
+  const DEFAULT_NOTIFICATIONS = {
     emailNotifications: true,
     smsNotifications: false,
     pushNotifications: true,
     transactionAlerts: true,
     marketingEmails: false,
+  };
+  const [notifications, setNotifications] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("notificationPrefs"));
+      return { ...DEFAULT_NOTIFICATIONS, ...(saved || {}) };
+    } catch (e) {
+      return DEFAULT_NOTIFICATIONS;
+    }
   });
 
   const [passwordForm, setPasswordForm] = useState({
@@ -47,7 +55,12 @@ const SettingsPage = () => {
   };
 
   const handleSaveNotifications = () => {
-    setNotifSuccess("Notification preferences saved successfully");
+    try {
+      localStorage.setItem("notificationPrefs", JSON.stringify(notifications));
+    } catch (e) {
+      // storage may be unavailable; preferences then last for this session
+    }
+    setNotifSuccess("Notification preferences saved on this device");
     setTimeout(() => setNotifSuccess(""), 3000);
   };
 
@@ -82,7 +95,7 @@ const SettingsPage = () => {
     setPasswordLoading(true);
 
     try {
-      await api.put("/users/password", {
+      await api.post("/users/change-password", {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });

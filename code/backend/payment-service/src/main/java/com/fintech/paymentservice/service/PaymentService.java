@@ -24,4 +24,6 @@ public interface PaymentService {
   PaymentMethod addPaymentMethod(Long userId, PaymentMethod method);
 
   PaymentRequest createPaymentRequest(Long userId, PaymentRequest request);
+
+  List<PaymentRequest> getPaymentRequests(Long userId);
 }

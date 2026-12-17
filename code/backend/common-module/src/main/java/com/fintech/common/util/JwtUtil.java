@@ -4,6 +4,7 @@ import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import jakarta.annotation.PostConstruct;
 import java.util.Date;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +18,20 @@ public class JwtUtil {
   @Value("${jwt.secret}")
   private String secret;
 
-  private final long expiration = 604800000L;
+  /** Token lifetime in milliseconds; one hour unless overridden with jwt.expiration. */
+  @Value("${jwt.expiration:3600000}")
+  private long expiration = 3600000L;
+
+  @PostConstruct
+  void warnOnWeakSecret() {
+    if (secret == null
+        || secret.length() < 32
+        || secret.startsWith("defaultSecretKeyForDevelopmentOnly")) {
+      log.warn(
+          "JWT secret is the public development default or is too short. "
+              + "Set JWT_SECRET to a random value of at least 32 characters before deployment.");
+    }
+  }
 
   private Key getSigningKey() {
     byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);

@@ -7,8 +7,30 @@ const api = axios.create({
   },
 });
 
+// A random identifier for this browser, sent with every request so the fraud
+// service can recognise a returning device. It is not a secret.
+export const getDeviceId = () => {
+  try {
+    let id = localStorage.getItem("deviceId");
+    if (!id) {
+      id =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `d-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem("deviceId", id);
+    }
+    return id;
+  } catch (e) {
+    return null;
+  }
+};
+
 api.interceptors.request.use(
   (config) => {
+    const deviceId = getDeviceId();
+    if (deviceId) {
+      config.headers["X-Device-Id"] = deviceId;
+    }
     const token = localStorage.getItem("token");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -114,6 +136,16 @@ export const paymentService = {
 
   addPaymentMethod: async (methodData) => {
     const response = await api.post("/payments/methods", methodData);
+    return response.data;
+  },
+
+  requestMoney: async (requestData) => {
+    const response = await api.post("/payments/requests", requestData);
+    return response.data;
+  },
+
+  getPaymentRequests: async () => {
+    const response = await api.get("/payments/requests");
     return response.data;
   },
 };

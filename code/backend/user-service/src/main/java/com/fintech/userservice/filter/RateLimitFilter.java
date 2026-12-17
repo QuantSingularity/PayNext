@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -19,6 +20,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RateLimitFilter extends OncePerRequestFilter {
 
   @Autowired private RateLimitConfig rateLimitConfig;
+
+  /**
+   * Whether to take the client address from X-Forwarded-For. True when the service sits behind the
+   * gateway (the normal case); set false if it is exposed directly, so the header cannot be forged.
+   */
+  @Value("${ratelimit.trust-forwarded-for:true}")
+  private boolean trustForwardedFor = true;
 
   @Override
   protected void doFilterInternal(
@@ -60,16 +68,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
   }
 
   private String getClientIpAddress(HttpServletRequest request) {
-    String xForwardedFor = request.getHeader("X-Forwarded-For");
-    if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-      return xForwardedFor.split(",")[0].trim();
+    if (trustForwardedFor) {
+      String xForwardedFor = request.getHeader("X-Forwarded-For");
+      if (xForwardedFor != null && !xForwardedFor.isBlank()) {
+        // The gateway appends the address it saw; earlier entries may have been supplied by the
+        // client, so the last entry is the only one that can be trusted.
+        String[] parts = xForwardedFor.split(",");
+        return parts[parts.length - 1].trim();
+      }
     }
-
-    String xRealIp = request.getHeader("X-Real-IP");
-    if (xRealIp != null && !xRealIp.isEmpty()) {
-      return xRealIp;
-    }
-
     return request.getRemoteAddr();
   }
 }

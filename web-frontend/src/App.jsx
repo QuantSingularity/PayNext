@@ -5,6 +5,7 @@ import Footer from "./components/Footer";
 import Navbar from "./components/Navbar";
 import PageTransition from "./components/PageTransition";
 import ProtectedRoute from "./components/ProtectedRoute";
+import RequestMoney from "./pages/RequestMoney";
 import AboutPage from "./pages/AboutPage";
 import Dashboard from "./pages/Dashboard";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -78,6 +79,14 @@ const App = () => {
                 element={
                   <ProtectedRoute>
                     <TransactionHistory />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/request-money"
+                element={
+                  <ProtectedRoute>
+                    <RequestMoney />
                   </ProtectedRoute>
                 }
               />

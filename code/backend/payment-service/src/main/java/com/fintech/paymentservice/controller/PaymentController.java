@@ -77,6 +77,12 @@ public class PaymentController {
     return new ResponseEntity<>(saved, HttpStatus.CREATED);
   }
 
+  @GetMapping("/requests")
+  public ResponseEntity<List<PaymentRequest>> getPaymentRequests(HttpServletRequest request) {
+    Long userId = currentUserId(request);
+    return new ResponseEntity<>(paymentService.getPaymentRequests(userId), HttpStatus.OK);
+  }
+
   @GetMapping("/{id}")
   public ResponseEntity<Payment> getPaymentById(@PathVariable Long id, HttpServletRequest request) {
     Payment payment = paymentService.getPaymentById(id);

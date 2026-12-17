@@ -31,7 +31,7 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatedElement } from "../components/AnimationComponents";
 import { paymentService } from "../services/api";
@@ -78,45 +78,76 @@ const SendMoney = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const allRecipients = [
-    {
-      id: "user1",
-      name: "John Smith",
-      email: "john.smith@example.com",
-      avatar: "JS",
-    },
-    {
-      id: "user2",
-      name: "Sarah Johnson",
-      email: "sarah.j@example.com",
-      avatar: "SJ",
-    },
-    {
-      id: "user3",
-      name: "Michael Chen",
-      email: "mchen@example.com",
-      avatar: "MC",
-    },
-  ];
+  // Recipients are free text on the backend (an e-mail address, phone number or
+  // PayNext ID), so suggestions come from the user's own payment history
+  // and any other text typed into the search box can be used as a new
+  // recipient.
+  const [history, setHistory] = useState([]);
+  const [storedMethods, setStoredMethods] = useState([]);
 
+  useEffect(() => {
+    let active = true;
+    paymentService
+      .getPaymentHistory?.()
+      ?.then((payments) => active && setHistory(payments || []))
+      .catch(() => {});
+    paymentService
+      .getPaymentMethods?.()
+      ?.then((methods) => active && setStoredMethods(methods || []))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const initials = (text) =>
+    text
+      .split(/[\s@._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0].toUpperCase())
+      .join("") || "?";
+
+  const allRecipients = [
+    ...new Set(history.map((p) => p.recipient).filter(Boolean)),
+  ].map((recipient) => ({
+    id: `recent:${recipient}`,
+    name: recipient,
+    email: recipient,
+    avatar: initials(recipient),
+  }));
+
+  const query = searchQuery.trim();
   const searchResults = allRecipients.filter(
-    (user) =>
-      !searchQuery ||
-      user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchQuery.toLowerCase()),
+    (user) => !query || user.name.toLowerCase().includes(query.toLowerCase()),
   );
+  if (query && !allRecipients.some((u) => u.email === query)) {
+    searchResults.push({
+      id: `new:${query}`,
+      name: query,
+      email: query,
+      avatar: "+",
+    });
+  }
+
+  const describeMethod = (type, fallback) => {
+    const stored = storedMethods.find((m) => m.type === type);
+    return stored
+      ? `${stored.provider || fallback} ending in ${stored.last4}`
+      : fallback;
+  };
 
   const paymentMethods = [
     {
-      id: "card1",
+      id: "card",
       type: "card",
-      name: "Visa ending in 4242",
+      name: describeMethod("card", "Debit or credit card"),
       icon: <CreditCardIcon />,
     },
     {
-      id: "bank1",
+      id: "bank",
       type: "bank",
-      name: "Chase Bank ****6789",
+      name: describeMethod("bank", "Bank transfer"),
       icon: <AccountBalanceIcon />,
     },
   ];
@@ -212,7 +243,7 @@ const SendMoney = () => {
         <Box sx={{ mt: 2 }}>
           <TextField
             fullWidth
-            placeholder="Search by name or email"
+            placeholder="Search recent recipients or enter an e-mail or ID"
             variant="outlined"
             value={searchQuery}
             onChange={handleSearchChange}
@@ -235,7 +266,8 @@ const SendMoney = () => {
               color="text.secondary"
               sx={{ textAlign: "center", py: 3 }}
             >
-              No recipients found
+              Type an e-mail address, phone number or PayNext ID to choose a
+              recipient
             </Typography>
           ) : (
             <Grid container spacing={2}>
@@ -290,7 +322,7 @@ const SendMoney = () => {
                           color="text.secondary"
                           noWrap
                         >
-                          {user.email}
+                          {user.email === user.name ? "" : user.email}
                         </Typography>
                       </Box>
                       {formData.recipient &&
@@ -482,7 +514,10 @@ const SendMoney = () => {
                   {formData.recipient ? formData.recipient.name : ""}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {formData.recipient ? formData.recipient.email : ""}
+                  {formData.recipient &&
+                  formData.recipient.email !== formData.recipient.name
+                    ? formData.recipient.email
+                    : ""}
                 </Typography>
               </Grid>
 

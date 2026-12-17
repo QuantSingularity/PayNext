@@ -146,11 +146,20 @@ public class PaymentServiceImpl implements PaymentService {
 
   @Override
   public PaymentRequest createPaymentRequest(Long userId, PaymentRequest request) {
+    if (request.getAmount() == null || request.getAmount().signum() <= 0) {
+      throw new IllegalArgumentException("Amount must be greater than zero");
+    }
+    request.setId(null);
     request.setUserId(userId);
     if (request.getStatus() == null || request.getStatus().isBlank()) {
       request.setStatus("PENDING");
     }
     return paymentRequestRepository.save(request);
+  }
+
+  @Override
+  public List<PaymentRequest> getPaymentRequests(Long userId) {
+    return paymentRequestRepository.findByUserId(userId);
   }
 
   /** The caller's token, which user-service requires in order to release an email address. */

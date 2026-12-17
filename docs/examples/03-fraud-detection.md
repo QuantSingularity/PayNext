@@ -1,5 +1,7 @@
 # Example 3: Fraud Detection Integration
 
+> **Documentation status:** parts of this guide were written before the implementation settled and may describe features that are only planned (for example refunds, recurring payments, SMS or RabbitMQ). [FEATURE_MATRIX.md](../FEATURE_MATRIX.md) and [API.md](../API.md) describe what the code does today.
+
 Using ML-powered fraud detection before processing payments.
 
 ## Prerequisites

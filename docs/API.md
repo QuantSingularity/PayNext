@@ -1,714 +1,116 @@
-# API Reference
+# PayNext API Reference
 
-Complete REST API documentation for PayNext platform with examples and parameter descriptions.
+This document describes the HTTP API **as implemented**. All client calls go
+through the API gateway (`http://localhost:8002` in the developer stack). The
+gateway adds the `/api` prefix; the internal service paths are shown in the
+service READMEs and Swagger UIs.
 
-## Table of Contents
-
-- [Authentication](#authentication)
-- [User Service API](#user-service-api)
-- [Payment Service API](#payment-service-api)
-- [Transaction Service API](#transaction-service-api)
-- [Notification Service API](#notification-service-api)
-- [ML Services API](#ml-services-api)
-- [Error Handling](#error-handling)
+Interactive documentation: user service `http://localhost:8003/swagger-ui.html`,
+payment service `http://localhost:8004/swagger-ui.html`.
 
 ## Authentication
 
-### Overview
-
-PayNext uses JWT (JSON Web Token) based authentication. Include the token in the `Authorization` header for all protected endpoints.
-
-**Header Format**
+Obtain a token with `POST /api/users/login` and send it on every other request:
 
 ```
-Authorization: Bearer <jwt_token>
+Authorization: Bearer <token>
 ```
 
-### Endpoints
+- Tokens are HS256 JWTs signed with `JWT_SECRET`.
+- Lifetime: **one hour** by default (`JWT_EXPIRATION_MS`).
+- There is no refresh token and no server-side revocation; log in again after
+  expiry. A deactivated account can no longer log in.
+- Roles: `ROLE_USER` (every new account) and `ROLE_ADMIN` (set in the database).
 
-#### Register User
+Optional request headers that improve fraud screening:
 
-| Property          | Value                       |
-| ----------------- | --------------------------- |
-| **Method**        | POST                        |
-| **Path**          | `/users/register`           |
-| **Auth Required** | No                          |
-| **Description**   | Register a new user account |
+| Header                              | Meaning                                                                      |
+| ----------------------------------- | ---------------------------------------------------------------------------- |
+| `X-Device-Id`                       | Random per-device identifier (sent automatically by the web and mobile apps) |
+| `X-Client-Country`, `X-Client-City` | Location, normally set by a trusted CDN or proxy                             |
 
-**Request Parameters**
+The client IP address is taken from the last `X-Forwarded-For` entry (appended
+by the gateway).
 
-| Name     | Type   | Required? | Default | Description                                                               | Example            |
-| -------- | ------ | --------- | ------- | ------------------------------------------------------------------------- | ------------------ |
-| username | string | Yes       | -       | Unique username (3-50 chars)                                              | "john.doe"         |
-| email    | string | Yes       | -       | Valid email address                                                       | "john@example.com" |
-| password | string | Yes       | -       | Strong password (min 8 chars, uppercase, lowercase, number, special char) | "SecurePass123!"   |
-| role     | string | No        | "USER"  | User role (USER, MERCHANT, ADMIN)                                         | "USER"             |
+## Users (`/api/users`)
 
-**Example Request**
+| Method and path                                    | Access         | Description                                                                                                    |
+| -------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `POST /api/users/register`                         | public         | Create an account. Password policy: 8-20 characters, upper and lower case, digit, one of `@#$%^&+=`, no spaces |
+| `POST /api/users/login`                            | public         | Returns `{ "token": "...", ... }`. Limited to 5 requests per 15 minutes per client address (HTTP 429)          |
+| `GET /api/users/me`                                | user           | Identity of the caller                                                                                         |
+| `GET /api/users/profile`, `PUT /api/users/profile` | user           | Read / update own profile                                                                                      |
+| `GET /api/users/{id}`                              | owner or admin | Read a user record                                                                                             |
+| `POST /api/users/change-password`                  | user           | Body `{ "currentPassword", "newPassword" }`                                                                    |
+| `DELETE /api/users/{id}`                           | owner or admin | Deactivates the account (it can no longer log in)                                                              |
 
-```bash
-curl -X POST http://localhost:8002/users/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "john.doe",
-    "email": "john@example.com",
-    "password": "SecurePass123!",
-    "role": "USER"
-  }'
-```
+## Payments (`/api/payments`)
 
-**Example Response**
+| Method and path                                      | Access        | Description                                                    |
+| ---------------------------------------------------- | ------------- | -------------------------------------------------------------- |
+| `POST /api/payments`                                 | user          | Create a payment; screened for fraud before it is stored       |
+| `GET /api/payments`                                  | user / admin  | Own payments                                                   |
+| `GET /api/payments/{id}`                             | owner / admin | One payment (404 for someone else's)                           |
+| `GET /api/payments/balance`                          | user          | `{ "balance": <sum of accepted payments>, "currency": "USD" }` |
+| `GET`, `POST /api/payments/methods`                  | user          | Stored payment methods (type, provider, last four digits only) |
+| `GET`, `POST /api/payments/requests`                 | user          | Payment requests (`payer`, `amount`, `description`)            |
+| `POST /api/payments/{id}/review?approve=true\|false` | admin         | Release or decline a payment that is `UNDER_REVIEW`            |
+
+Create a payment:
 
 ```json
 {
-  "id": 1,
-  "username": "john.doe",
-  "email": "john@example.com",
-  "role": "USER",
-  "createdAt": "2025-01-01T10:00:00Z",
-  "status": "ACTIVE"
+  "amount": 120.5,
+  "recipient": "cafe@example.com",
+  "description": "Lunch",
+  "type": "transfer"
 }
 ```
 
-#### Login
+The server sets the id, user, date, category and status; fraud fields are never
+returned. Payment statuses: `PENDING` (accepted), `UNDER_REVIEW` (held),
+`DECLINED`. Amounts of 10,000 or more (`FRAUD_REVIEW_AMOUNT`) are always held.
+If the fraud service is unreachable the payment is held unless
+`FRAUD_FAIL_OPEN=true`.
 
-| Property          | Value                                   |
-| ----------------- | --------------------------------------- |
-| **Method**        | POST                                    |
-| **Path**          | `/users/login`                          |
-| **Auth Required** | No                                      |
-| **Description**   | Authenticate user and receive JWT token |
+The balance is the total of the user's accepted payments, not a ledger balance.
 
-**Request Parameters**
+## Notifications (`/api/notifications`)
 
-| Name     | Type   | Required? | Default | Description       | Example          |
-| -------- | ------ | --------- | ------- | ----------------- | ---------------- |
-| username | string | Yes       | -       | Username or email | "john.doe"       |
-| password | string | Yes       | -       | User password     | "SecurePass123!" |
+| Method and path                | Access | Description    |
+| ------------------------------ | ------ | -------------- |
+| `POST /api/notifications/send` | admin  | Send an e-mail |
 
-**Example Request**
+Notifications to users are sent by the payment service inside the private
+network; there are no endpoints to list or read notifications.
 
-```bash
-curl -X POST http://localhost:8002/users/login \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "john.doe",
-    "password": "SecurePass123!"
-  }'
-```
+## ML services (`/api/ml/...`)
 
-**Example Response**
+Administrators can call `/api/ml/{service}/...` for the anomaly, churn,
+recommendation, credit-scoring and analytics services. Any signed-in user may
+call `/api/ml/categorization/**` and `/api/ml/{service}/health`. The fraud
+`analyze` and `score` operations are not routed through the gateway; only the
+payment service calls them.
 
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huLmRvZSIsImlhdCI6MTYxMjEzNzAyMiwiZXhwIjoxNjEyMTQwNjIyfQ.abc123",
-  "type": "Bearer",
-  "expiresIn": 3600
-}
-```
+## Errors and limits
 
-## User Service API
+Errors are JSON, usually `{ "error": "message" }`.
 
-### Get User Profile
+| Status | Meaning                                                              |
+| ------ | -------------------------------------------------------------------- |
+| 400    | Invalid input (for example a non-positive amount or a weak password) |
+| 401    | Missing, invalid or expired token                                    |
+| 403    | Authenticated but not allowed                                        |
+| 404    | Unknown resource, or a resource that belongs to someone else         |
+| 429    | Rate limit exceeded                                                  |
 
-| Property          | Value                                |
-| ----------------- | ------------------------------------ |
-| **Method**        | GET                                  |
-| **Path**          | `/users/profile`                     |
-| **Auth Required** | Yes                                  |
-| **Description**   | Get current user profile information |
+Rate limits (per client address, in memory of each user-service instance):
+login 5 per 15 minutes, OTP 3 per 5 minutes, registration 2 per hour, other
+requests 100 per minute.
 
-**Example Request**
+## Not implemented
 
-```bash
-curl -X GET http://localhost:8002/users/profile \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Example Response**
-
-```json
-{
-  "id": 1,
-  "username": "john.doe",
-  "email": "john@example.com",
-  "role": "USER",
-  "createdAt": "2025-01-01T10:00:00Z",
-  "lastLogin": "2025-01-01T14:30:00Z",
-  "twoFactorEnabled": false
-}
-```
-
-### Update User Profile
-
-| Property          | Value                           |
-| ----------------- | ------------------------------- |
-| **Method**        | PUT                             |
-| **Path**          | `/users/profile`                |
-| **Auth Required** | Yes                             |
-| **Description**   | Update user profile information |
-
-**Request Parameters**
-
-| Name      | Type   | Required? | Default | Description       | Example                |
-| --------- | ------ | --------- | ------- | ----------------- | ---------------------- |
-| email     | string | No        | -       | New email address | "newemail@example.com" |
-| phone     | string | No        | -       | Phone number      | "+1234567890"          |
-| firstName | string | No        | -       | First name        | "John"                 |
-| lastName  | string | No        | -       | Last name         | "Doe"                  |
-
-**Example Request**
-
-```bash
-curl -X PUT http://localhost:8002/users/profile \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "newemail@example.com",
-    "firstName": "John",
-    "lastName": "Doe"
-  }'
-```
-
-## Payment Service API
-
-### Create Payment
-
-| Property          | Value                             |
-| ----------------- | --------------------------------- |
-| **Method**        | POST                              |
-| **Path**          | `/api/payments`                   |
-| **Auth Required** | Yes                               |
-| **Description**   | Process a new payment transaction |
-
-**Request Parameters**
-
-| Name        | Type    | Required? | Default | Description                                                     | Example            |
-| ----------- | ------- | --------- | ------- | --------------------------------------------------------------- | ------------------ |
-| amount      | decimal | Yes       | -       | Payment amount (positive number)                                | 99.99              |
-| currency    | string  | Yes       | -       | ISO 4217 currency code                                          | "USD"              |
-| method      | string  | Yes       | -       | Payment method (CREDIT_CARD, DEBIT_CARD, BANK_TRANSFER, WALLET) | "CREDIT_CARD"      |
-| description | string  | No        | -       | Payment description                                             | "Product purchase" |
-| metadata    | object  | No        | {}      | Additional metadata                                             | {"orderId": "123"} |
-
-**Example Request**
-
-```bash
-curl -X POST http://localhost:8002/api/payments \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": 99.99,
-    "currency": "USD",
-    "method": "CREDIT_CARD",
-    "description": "Product purchase",
-    "metadata": {
-      "orderId": "ORD-2025-001",
-      "customerId": "CUST-123"
-    }
-  }'
-```
-
-**Example Response**
-
-```json
-{
-  "id": 1001,
-  "transactionId": "TXN-2025-001",
-  "status": "SUCCESS",
-  "amount": 99.99,
-  "currency": "USD",
-  "method": "CREDIT_CARD",
-  "description": "Product purchase",
-  "createdAt": "2025-01-01T10:30:00Z",
-  "processedAt": "2025-01-01T10:30:02Z",
-  "metadata": {
-    "orderId": "ORD-2025-001",
-    "customerId": "CUST-123"
-  }
-}
-```
-
-### Get All Payments
-
-| Property          | Value                                           |
-| ----------------- | ----------------------------------------------- |
-| **Method**        | GET                                             |
-| **Path**          | `/api/payments`                                 |
-| **Auth Required** | Yes                                             |
-| **Description**   | Retrieve payment history for authenticated user |
-
-**Query Parameters**
-
-| Name      | Type    | Required? | Default | Description                                 | Example      |
-| --------- | ------- | --------- | ------- | ------------------------------------------- | ------------ |
-| page      | integer | No        | 0       | Page number (0-indexed)                     | 0            |
-| size      | integer | No        | 20      | Items per page                              | 20           |
-| status    | string  | No        | -       | Filter by status (SUCCESS, PENDING, FAILED) | "SUCCESS"    |
-| startDate | date    | No        | -       | Filter from date (ISO 8601)                 | "2025-01-01" |
-| endDate   | date    | No        | -       | Filter to date (ISO 8601)                   | "2025-01-31" |
-
-**Example Request**
-
-```bash
-curl -X GET "http://localhost:8002/api/payments?page=0&size=10&status=SUCCESS" \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Example Response**
-
-```json
-{
-  "content": [
-    {
-      "id": 1001,
-      "transactionId": "TXN-2025-001",
-      "status": "SUCCESS",
-      "amount": 99.99,
-      "currency": "USD",
-      "createdAt": "2025-01-01T10:30:00Z"
-    }
-  ],
-  "page": 0,
-  "size": 10,
-  "totalElements": 45,
-  "totalPages": 5
-}
-```
-
-### Get Payment by ID
-
-| Property          | Value                             |
-| ----------------- | --------------------------------- |
-| **Method**        | GET                               |
-| **Path**          | `/api/payments/{id}`              |
-| **Auth Required** | Yes                               |
-| **Description**   | Retrieve specific payment details |
-
-**Path Parameters**
-
-| Name | Type | Required? | Description | Example |
-| ---- | ---- | --------- | ----------- | ------- |
-| id   | long | Yes       | Payment ID  | 1001    |
-
-**Example Request**
-
-```bash
-curl -X GET http://localhost:8002/api/payments/1001 \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Example Response**
-
-```json
-{
-  "id": 1001,
-  "transactionId": "TXN-2025-001",
-  "userId": 1,
-  "status": "SUCCESS",
-  "amount": 99.99,
-  "currency": "USD",
-  "method": "CREDIT_CARD",
-  "description": "Product purchase",
-  "createdAt": "2025-01-01T10:30:00Z",
-  "processedAt": "2025-01-01T10:30:02Z",
-  "fraudScore": 0.03,
-  "metadata": {
-    "orderId": "ORD-2025-001"
-  }
-}
-```
-
-### Create Recurring Payment
-
-| Property          | Value                                 |
-| ----------------- | ------------------------------------- |
-| **Method**        | POST                                  |
-| **Path**          | `/api/payments/subscription`          |
-| **Auth Required** | Yes                                   |
-| **Description**   | Set up recurring payment subscription |
-
-**Request Parameters**
-
-| Name      | Type    | Required? | Default | Description                                       | Example      |
-| --------- | ------- | --------- | ------- | ------------------------------------------------- | ------------ |
-| amount    | decimal | Yes       | -       | Recurring amount                                  | 29.99        |
-| currency  | string  | Yes       | -       | Currency code                                     | "USD"        |
-| interval  | string  | Yes       | -       | Billing interval (DAILY, WEEKLY, MONTHLY, YEARLY) | "MONTHLY"    |
-| startDate | date    | Yes       | -       | Subscription start date                           | "2025-01-01" |
-| endDate   | date    | No        | -       | Subscription end date (null for indefinite)       | "2026-01-01" |
-
-**Example Request**
-
-```bash
-curl -X POST http://localhost:8002/api/payments/subscription \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": 29.99,
-    "currency": "USD",
-    "interval": "MONTHLY",
-    "startDate": "2025-01-01",
-    "description": "Premium subscription"
-  }'
-```
-
-## Transaction Service API
-
-### Get Transaction History
-
-| Property          | Value                              |
-| ----------------- | ---------------------------------- |
-| **Method**        | GET                                |
-| **Path**          | `/api/transactions`                |
-| **Auth Required** | Yes                                |
-| **Description**   | Retrieve all transactions for user |
-
-**Example Request**
-
-```bash
-curl -X GET http://localhost:8002/api/transactions \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-### Process Refund
-
-| Property          | Value                            |
-| ----------------- | -------------------------------- |
-| **Method**        | POST                             |
-| **Path**          | `/api/transactions/{id}/refund`  |
-| **Auth Required** | Yes                              |
-| **Description**   | Process refund for a transaction |
-
-**Request Parameters**
-
-| Name         | Type    | Required? | Default     | Description   | Example                   |
-| ------------ | ------- | --------- | ----------- | ------------- | ------------------------- |
-| amount       | decimal | No        | full amount | Refund amount | 99.99                     |
-| reason       | string  | Yes       | -           | Refund reason | "Product return"          |
-| refundMethod | string  | No        | "ORIGINAL"  | Refund method | "ORIGINAL_PAYMENT_METHOD" |
-
-**Example Request**
-
-```bash
-curl -X POST http://localhost:8002/api/transactions/1001/refund \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": 99.99,
-    "reason": "Product return",
-    "refundMethod": "ORIGINAL_PAYMENT_METHOD"
-  }'
-```
-
-## Notification Service API
-
-### Send Email Notification
-
-| Property          | Value                           |
-| ----------------- | ------------------------------- |
-| **Method**        | POST                            |
-| **Path**          | `/api/notifications/send`       |
-| **Auth Required** | Yes (`ROLE_ADMIN`)              |
-| **Description**   | Send email notification to user |
-
-**Request Parameters**
-
-| Name      | Type   | Required? | Default | Description     | Example                       |
-| --------- | ------ | --------- | ------- | --------------- | ----------------------------- |
-| recipient | string | Yes       | -       | Recipient email | "user@example.com"            |
-| message   | string | Yes       | -       | Email body      | "Your payment was successful" |
-| subject   | string | No        | -       | Email subject   | "Payment Confirmation"        |
-
-**Example Request**
-
-```bash
-# Requires an administrator token
-curl -X POST http://localhost:8002/api/notifications/send \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "recipient": "user@example.com",
-    "subject": "Payment Confirmation",
-    "message": "Your payment of $99.99 was successful"
-  }'
-```
-
-## ML Services API
-
-### Fraud Detection
-
-| Property          | Value                                       |
-| ----------------- | ------------------------------------------- |
-| **Method**        | POST                                        |
-| **Path**          | `http://localhost:5000/predict`             |
-| **Auth Required** | No (internal service)                       |
-| **Description**   | Check transaction for fraud using ML models |
-
-**Request Parameters**
-
-| Name             | Type    | Required? | Default | Description            | Example        |
-| ---------------- | ------- | --------- | ------- | ---------------------- | -------------- |
-| transaction_id   | string  | Yes       | -       | Transaction identifier | "TXN-2025-001" |
-| user_id          | string  | Yes       | -       | User identifier        | "user123"      |
-| amount           | decimal | Yes       | -       | Transaction amount     | 500.00         |
-| merchant         | string  | Yes       | -       | Merchant name          | "OnlineStore"  |
-| location         | string  | Yes       | -       | Location code          | "US-NY"        |
-| transaction_type | string  | Yes       | -       | Type of transaction    | "purchase"     |
-| time_of_day      | integer | No        | -       | Hour of day (0-23)     | 14             |
-
-**Example Request**
-
-```bash
-curl -X POST http://localhost:5000/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "transaction_id": "TXN-2025-001",
-    "user_id": "user123",
-    "amount": 500.00,
-    "merchant": "OnlineStore",
-    "location": "US-NY",
-    "transaction_type": "purchase",
-    "time_of_day": 14
-  }'
-```
-
-**Example Response**
-
-```json
-{
-  "transaction_id": "TXN-2025-001",
-  "is_fraud": false,
-  "fraud_probability": 0.03,
-  "risk_score": 15.2,
-  "model_version": "v2.0",
-  "recommendation": "APPROVE",
-  "factors": {
-    "amount_anomaly": 0.1,
-    "location_risk": 0.05,
-    "merchant_reputation": 0.95
-  }
-}
-```
-
-### Credit Scoring
-
-| Property          | Value                           |
-| ----------------- | ------------------------------- |
-| **Method**        | POST                            |
-| **Path**          | `http://localhost:5005/predict` |
-| **Auth Required** | No (internal service)           |
-| **Description**   | Calculate credit score for user |
-
-**Example Request**
-
-```bash
-curl -X POST http://localhost:5005/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "user_id": "user123",
-    "annual_income": 75000,
-    "credit_history_length": 5,
-    "number_of_accounts": 3,
-    "payment_history": 0.95,
-    "debt_to_income": 0.3
-  }'
-```
-
-### Churn Prediction
-
-| Property          | Value                           |
-| ----------------- | ------------------------------- |
-| **Method**        | POST                            |
-| **Path**          | `http://localhost:5001/predict` |
-| **Auth Required** | No (internal service)           |
-| **Description**   | Predict user churn probability  |
-
-### Transaction Categorization
-
-| Property          | Value                                |
-| ----------------- | ------------------------------------ |
-| **Method**        | POST                                 |
-| **Path**          | `http://localhost:5002/predict`      |
-| **Auth Required** | No (internal service)                |
-| **Description**   | Automatically categorize transaction |
-
-**Example Request**
-
-```bash
-curl -X POST http://localhost:5002/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "description": "Amazon.com purchase",
-    "amount": 45.99,
-    "merchant": "Amazon"
-  }'
-```
-
-**Example Response**
-
-```json
-{
-  "category": "Shopping",
-  "subcategory": "Online Retail",
-  "confidence": 0.95
-}
-```
-
-## Error Handling
-
-### Error Response Format
-
-All API errors follow a consistent format:
-
-```json
-{
-  "error": "ERROR_CODE",
-  "message": "Human-readable error message",
-  "timestamp": "2025-01-01T10:30:00Z",
-  "path": "/api/payments",
-  "details": {
-    "field": "amount",
-    "issue": "must be positive"
-  }
-}
-```
-
-### HTTP Status Codes
-
-| Code | Meaning               | Description                         |
-| ---- | --------------------- | ----------------------------------- |
-| 200  | OK                    | Request succeeded                   |
-| 201  | Created               | Resource created successfully       |
-| 400  | Bad Request           | Invalid request parameters          |
-| 401  | Unauthorized          | Authentication required or failed   |
-| 403  | Forbidden             | Insufficient permissions            |
-| 404  | Not Found             | Resource not found                  |
-| 409  | Conflict              | Resource conflict (e.g., duplicate) |
-| 429  | Too Many Requests     | Rate limit exceeded                 |
-| 500  | Internal Server Error | Server error                        |
-| 503  | Service Unavailable   | Service temporarily unavailable     |
-
-### Common Error Codes
-
-| Error Code          | Description                   | Solution                     |
-| ------------------- | ----------------------------- | ---------------------------- |
-| AUTH_REQUIRED       | Authentication token missing  | Include Authorization header |
-| AUTH_INVALID        | Invalid or expired token      | Login again to get new token |
-| VALIDATION_ERROR    | Request validation failed     | Check request parameters     |
-| INSUFFICIENT_FUNDS  | Insufficient balance          | Add funds to account         |
-| PAYMENT_DECLINED    | Payment declined by processor | Use different payment method |
-| RATE_LIMIT_EXCEEDED | Too many requests             | Wait before retrying         |
-
-### Rate Limiting
-
-API requests are rate-limited per user:
-
-- **Default**: 100 requests per minute
-- **Authenticated**: 1000 requests per minute
-- **Premium**: 10000 requests per minute
-
-Rate limit headers included in responses:
-
-```
-X-RateLimit-Limit: 1000
-X-RateLimit-Remaining: 999
-X-RateLimit-Reset: 1609459200
-```
-
-## API Versioning
-
-Current API version: **v1**
-
-Future versions will be accessible via URL path:
-
-- v1: `/api/payments` (current)
-- v2: `/v2/api/payments` (future)
-
-## SDKs and Libraries
-
-Official SDKs available:
-
-- JavaScript/TypeScript: `npm install @paynext/sdk`
-- Python: `pip install paynext-sdk`
-- Java: Maven dependency available
-
-Community SDKs:
-
-- Ruby: `paynext-ruby`
-- PHP: `paynext-php`
-- Go: `paynext-go`
-
-## Next Steps
-
-- [Usage Guide](USAGE.md) - Common usage patterns
-- [Examples](examples/) - Working code examples
-- [Configuration](CONFIGURATION.md) - API configuration options
-
----
-
-# Current Implemented Contract (Authoritative)
-
-This section reflects the endpoints as actually implemented in the backend, including
-the additions from the endpoint-implementation pass. Where it differs from older
-sections above, this section is authoritative. Interactive Swagger UI is available per
-service at `/swagger-ui.html` (`/v3/api-docs` for the raw OpenAPI JSON).
-
-All client traffic uses the `/api` prefix at the gateway, which strips `/api` and routes
-`/api/users/**` to user-service, `/api/payments/**` to payment-service, and
-`/api/notifications/**` (administrators only) to notification-service, and
-`/api/ml/**` to the ML services. Protected endpoints require
-`Authorization: Bearer <token>` from `POST /api/users/login`. The token carries a
-`userId` claim that payment-service uses to scope data to the caller.
-
-## User service
-
-- `POST /api/users/register` (public): `{username, email, password}` to
-  201 `{id, username, name, email, role}`.
-- `POST /api/users/login` (public): `{username, password}` to
-  200 `{token, user: {id, username, name, email, role}}`.
-- `GET /api/users/me` (auth): 200 `{id, username, name, email, role}`.
-- `GET /api/users/profile` (auth): 200 merged profile with both web fields
-  (`firstName`, `lastName`, `phoneNumber`, `address`, `city`, `postalCode`, `country`)
-  and mobile aliases (`name`, `phone`).
-- `PUT /api/users/profile` (auth): accepts any subset of `name` (split into first/last)
-  or `firstName`/`lastName`, `email`, `phone` or `phoneNumber`, `address`, `city`,
-  `postalCode`, `country`. Returns the updated profile.
-- `GET /api/users/{id}` (own account or admin): 200 `{id, username, name, email, role}`,
-  403 or 404.
-
-## Payment service
-
-A payment is
-`{id, userId, amount, paymentDate, status, recipient, description, type, category}`.
-`status` is `PENDING`, `UNDER_REVIEW` or `DECLINED`.
-
-- `POST /api/payments` (auth): `{amount, recipient?, description?, type?}` to 201 payment.
-- `GET /api/payments` (auth): array of the caller's payments.
-- `GET /api/payments/{id}` (auth): one of the caller's payments (any payment for an
-  administrator), or 404.
-- `POST /api/payments/{id}/review?approve=true|false` (admin): releases or declines a
-  held payment.
-- `GET /api/payments/balance` (auth): 200 `{balance, currency}`.
-- `GET /api/payments/methods` (auth): array of
-  `{id, userId, type, provider, last4, label, default, createdAt}`.
-- `POST /api/payments/methods` (auth): `{type, provider, last4?, label?}` to 201 method.
-- `POST /api/payments/requests` (auth): `{amount, description?}` to 201
-  `{id, userId, amount, description, status, createdAt}`.
-
-## Notification service
-
-- `POST /api/notifications/send` (admin through the gateway): `{recipient, message, subject?}`.
-  The payment service calls it directly after a payment.
-
-## ML routes
-
-`/api/ml/{service}/{path}` forwards to `/{path}` on the service; fraud paths map to
-`/api/fraud-detection/{path}`. `categorization` and every `health` path need a
-signed-in user, all other ML routes need an administrator, and fraud `analyze` and
-`score` are not exposed.
-
-## Status codes
-
-200 success, 201 created, 400 validation error (`{error}`), 401 missing or invalid
-token, 404 not found.
+The following appear in older planning documents but do **not** exist: refunds,
+recurring or split payments, payment links, a transaction service, a compliance
+(KYC) API, notification listing, password reset by e-mail, and OTP/2FA
+endpoints (the OTP service class exists but has no HTTP endpoint).

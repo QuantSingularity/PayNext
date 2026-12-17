@@ -8,10 +8,14 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /** Enriches a new payment with the results of the ML services before it is saved. */
 @Service
@@ -112,6 +116,7 @@ public class RiskAssessmentService {
 
   private FraudDetectionClient.AnalysisRequest toRequest(
       String reference, Payment payment, List<Payment> history) {
+    HttpServletRequest request = currentRequest();
     LocalDateTime now = payment.getPaymentDate();
     List<Payment> week = since(history, now.minusDays(7));
     List<Payment> day = since(week, now.minusDays(1));
@@ -135,7 +140,38 @@ public class RiskAssessmentService {
         average(day),
         day.size(),
         average(week),
-        week.size());
+        week.size(),
+        clientIp(request),
+        header(request, "X-Device-Id"),
+        header(request, "X-Client-Country"),
+        header(request, "X-Client-City"));
+  }
+
+  /** The HTTP request being served, or null outside a web request (for example in unit tests). */
+  private static HttpServletRequest currentRequest() {
+    RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+    return attributes instanceof ServletRequestAttributes servlet ? servlet.getRequest() : null;
+  }
+
+  private static String header(HttpServletRequest request, String name) {
+    if (request == null) {
+      return null;
+    }
+    String value = request.getHeader(name);
+    return isBlank(value) ? null : value.trim();
+  }
+
+  /** Last address of X-Forwarded-For (the one appended by the trusted gateway), else the peer. */
+  private static String clientIp(HttpServletRequest request) {
+    if (request == null) {
+      return null;
+    }
+    String forwarded = header(request, "X-Forwarded-For");
+    if (forwarded != null) {
+      String[] parts = forwarded.split(",");
+      return parts[parts.length - 1].trim();
+    }
+    return request.getRemoteAddr();
   }
 
   private static List<Payment> since(List<Payment> payments, LocalDateTime cutoff) {

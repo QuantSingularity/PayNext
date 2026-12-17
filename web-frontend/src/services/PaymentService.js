@@ -37,7 +37,19 @@ const addPaymentMethod = async (methodData) => {
   return response.data;
 };
 
+const requestMoney = async (requestData) => {
+  const response = await api.post(`${API_BASE}/requests`, requestData);
+  return response.data;
+};
+
+const getPaymentRequests = async () => {
+  const response = await api.get(`${API_BASE}/requests`);
+  return response.data;
+};
+
 const PaymentService = {
+  requestMoney,
+  getPaymentRequests,
   createPayment,
   makePayment,
   getPaymentHistory,

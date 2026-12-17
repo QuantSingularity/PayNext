@@ -230,6 +230,39 @@ class PaymentServiceImplTest {
   }
 
   @Test
+  void createPaymentRequest_shouldRejectNonPositiveAmount() {
+    PaymentRequest request = new PaymentRequest();
+    request.setAmount(new BigDecimal("0"));
+
+    assertThrows(
+        IllegalArgumentException.class, () -> paymentService.createPaymentRequest(100L, request));
+    verify(paymentRequestRepository, never()).save(any());
+  }
+
+  @Test
+  void createPaymentRequest_shouldIgnoreClientSuppliedId() {
+    when(paymentRequestRepository.save(any(PaymentRequest.class)))
+        .thenAnswer(inv -> inv.getArgument(0));
+    PaymentRequest request = new PaymentRequest();
+    request.setId(7L);
+    request.setAmount(new BigDecimal("10.00"));
+    request.setPayer("friend@example.com");
+
+    PaymentRequest saved = paymentService.createPaymentRequest(100L, request);
+
+    assertNull(saved.getId());
+    assertEquals("friend@example.com", saved.getPayer());
+  }
+
+  @Test
+  void getPaymentRequests_shouldReturnOnlyTheUsersRequests() {
+    PaymentRequest mine = new PaymentRequest();
+    when(paymentRequestRepository.findByUserId(100L)).thenReturn(List.of(mine));
+
+    assertEquals(List.of(mine), paymentService.getPaymentRequests(100L));
+  }
+
+  @Test
   void processPayment_shouldRejectNonPositiveAmount() {
     testPayment.setAmount(new BigDecimal("-5.00"));
 

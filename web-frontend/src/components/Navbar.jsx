@@ -191,6 +191,12 @@ const Navbar = () => {
             <ListItem button onClick={() => handleNavigation("/dashboard")}>
               <ListItemText primary="Dashboard" />
             </ListItem>
+            <ListItem button onClick={() => handleNavigation("/transactions")}>
+              <ListItemText primary="Transactions" />
+            </ListItem>
+            <ListItem button onClick={() => handleNavigation("/request-money")}>
+              <ListItemText primary="Request Money" />
+            </ListItem>
             <ListItem button onClick={() => handleNavigation("/profile")}>
               <ListItemText primary="Profile" />
             </ListItem>
@@ -420,6 +426,16 @@ const Navbar = () => {
                         sx: { borderRadius: 2, minWidth: 180 },
                       }}
                     >
+                      <MenuItem
+                        onClick={() => handleNavigation("/transactions")}
+                      >
+                        Transactions
+                      </MenuItem>
+                      <MenuItem
+                        onClick={() => handleNavigation("/request-money")}
+                      >
+                        Request Money
+                      </MenuItem>
                       <MenuItem onClick={() => handleNavigation("/profile")}>
                         Profile
                       </MenuItem>

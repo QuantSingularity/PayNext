@@ -10,6 +10,7 @@ import {
   TrendingUp as TrendingUpIcon,
 } from "@mui/icons-material";
 import {
+  Alert,
   Avatar,
   Box,
   Button,
@@ -35,7 +36,8 @@ import {
   AnimatedElement,
   StaggeredList,
 } from "../components/AnimationComponents";
-import { simulateApiCall } from "../services/api";
+import { paymentService } from "../services/api";
+import { summarize, toTransactions } from "../services/paymentMapper";
 
 const Dashboard = () => {
   const theme = useTheme();
@@ -45,10 +47,11 @@ const Dashboard = () => {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState({
     monthlySpending: 0,
-    savedThisMonth: 0,
+    heldForReview: 0,
     pendingTransactions: 0,
   });
 
@@ -60,69 +63,19 @@ const Dashboard = () => {
         setLoading(true);
       }
 
-      const balanceResponse = await simulateApiCall({ balance: 2547.63 });
+      const [balanceData, payments] = await Promise.all([
+        paymentService.getBalance(),
+        paymentService.getPaymentHistory(),
+      ]);
 
-      const transactionsResponse = await simulateApiCall({
-        transactions: [
-          {
-            id: "tx1",
-            type: "incoming",
-            amount: 1250.0,
-            date: "2025-04-10T14:32:21",
-            description: "Salary payment",
-            sender: "Acme Corp",
-            status: "completed",
-          },
-          {
-            id: "tx2",
-            type: "outgoing",
-            amount: 42.5,
-            date: "2025-04-09T09:15:00",
-            description: "Coffee shop",
-            recipient: "Starbucks",
-            status: "completed",
-          },
-          {
-            id: "tx3",
-            type: "outgoing",
-            amount: 850.0,
-            date: "2025-04-05T18:22:10",
-            description: "Rent payment",
-            recipient: "Property Management Inc",
-            status: "completed",
-          },
-          {
-            id: "tx4",
-            type: "incoming",
-            amount: 125.0,
-            date: "2025-04-03T12:05:45",
-            description: "Refund",
-            sender: "Amazon",
-            status: "completed",
-          },
-          {
-            id: "tx5",
-            type: "outgoing",
-            amount: 35.99,
-            date: "2025-04-01T20:15:30",
-            description: "Subscription",
-            recipient: "Netflix",
-            status: "completed",
-          },
-        ],
-      });
-
-      const statsResponse = await simulateApiCall({
-        monthlySpending: 1250.75,
-        savedThisMonth: 450.25,
-        pendingTransactions: 2,
-      });
-
-      setBalance(balanceResponse.data.balance);
-      setTransactions(transactionsResponse.data.transactions);
-      setStats(statsResponse.data);
+      const all = toTransactions(payments);
+      setBalance(Number(balanceData.balance) || 0);
+      setTransactions(all.slice(0, 5));
+      setStats(summarize(all));
+      setError(null);
     } catch (error) {
       console.error("Error fetching dashboard data:", error);
+      setError("Could not load your account data. Please try again.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -180,6 +133,12 @@ const Dashboard = () => {
         </Typography>
       </AnimatedElement>
 
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }} role="alert">
+          {error}
+        </Alert>
+      )}
+
       <Grid container spacing={4}>
         <Grid item xs={12} md={6} lg={4}>
           <AnimatedElement animation="fadeInUp" delay={0.1}>
@@ -202,7 +161,7 @@ const Dashboard = () => {
                 }}
               >
                 <Typography variant="h6" sx={{ fontWeight: "medium" }}>
-                  Available Balance
+                  Total Sent
                 </Typography>
                 <IconButton
                   size="small"
@@ -332,10 +291,10 @@ const Dashboard = () => {
                       color="text.secondary"
                       gutterBottom
                     >
-                      Saved This Month
+                      Held for Review
                     </Typography>
                     <Typography variant="h6" sx={{ fontWeight: "bold" }}>
-                      {formatCurrency(stats.savedThisMonth)}
+                      {stats.heldForReview}
                     </Typography>
                   </Box>
                 </Grid>
@@ -364,7 +323,7 @@ const Dashboard = () => {
                       color="text.secondary"
                       gutterBottom
                     >
-                      Pending Transactions
+                      Accepted Payments
                     </Typography>
                     <Typography variant="h6" sx={{ fontWeight: "bold" }}>
                       {stats.pendingTransactions}

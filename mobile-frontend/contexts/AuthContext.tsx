@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getSecureItem } from "@/lib/secure-token";
 import React, {
   createContext,
   useCallback,
@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const token = await AsyncStorage.getItem("auth_token");
+        const token = await getSecureItem("auth_token");
         if (token) {
           await apiClient.loadToken();
           await refreshUser();

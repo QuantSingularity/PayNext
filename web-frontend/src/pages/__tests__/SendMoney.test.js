@@ -4,7 +4,11 @@ import { paymentService } from "../../services/api";
 import SendMoney from "../SendMoney";
 
 jest.mock("../../services/api", () => ({
-  paymentService: { sendMoney: jest.fn() },
+  paymentService: {
+    sendMoney: jest.fn(),
+    getPaymentHistory: jest.fn(),
+    getPaymentMethods: jest.fn(),
+  },
 }));
 
 const MockSendMoney = () => (
@@ -16,6 +20,15 @@ const MockSendMoney = () => (
 describe("SendMoney Page", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // resetMocks is enabled by the CRA preset, so set implementations here.
+    paymentService.getPaymentHistory.mockResolvedValue([
+      { id: 1, recipient: "cafe@example.com" },
+      { id: 2, recipient: "rent@example.com" },
+      { id: 3, recipient: "cafe@example.com" },
+    ]);
+    paymentService.getPaymentMethods.mockResolvedValue([
+      { id: 9, type: "card", provider: "Visa", last4: "4242" },
+    ]);
   });
 
   test("renders page title", () => {
@@ -26,15 +39,14 @@ describe("SendMoney Page", () => {
   test("renders recipient search field", () => {
     render(<MockSendMoney />);
     expect(
-      screen.getByPlaceholderText(/Search by name or email/i),
+      screen.getByPlaceholderText(/Search recent recipients/i),
     ).toBeInTheDocument();
   });
 
-  test("renders list of recent recipients", () => {
+  test("lists distinct recent recipients from the payment history", async () => {
     render(<MockSendMoney />);
-    expect(screen.getByText("John Smith")).toBeInTheDocument();
-    expect(screen.getByText("Sarah Johnson")).toBeInTheDocument();
-    expect(screen.getByText("Michael Chen")).toBeInTheDocument();
+    expect(await screen.findByText("rent@example.com")).toBeInTheDocument();
+    expect(screen.getAllByText("cafe@example.com")).toHaveLength(1);
   });
 
   test("disables Continue until a recipient is selected", async () => {
@@ -45,14 +57,17 @@ describe("SendMoney Page", () => {
     expect(continueButton).toBeDisabled();
   });
 
-  test("filters recipients when searching", () => {
+  test("filters recipients and offers a typed recipient", async () => {
     render(<MockSendMoney />);
-    const searchField = screen.getByPlaceholderText(/Search by name or email/i);
-    // "Smith" matches only John Smith. Avoid "John", which also matches
-    // "Johnson" via substring and is therefore expected, correct behavior.
-    fireEvent.change(searchField, { target: { value: "Smith" } });
-    expect(screen.getByText("John Smith")).toBeInTheDocument();
-    expect(screen.queryByText("Sarah Johnson")).not.toBeInTheDocument();
+    await screen.findByText("rent@example.com");
+    const searchField = screen.getByPlaceholderText(
+      /Search recent recipients/i,
+    );
+    fireEvent.change(searchField, { target: { value: "rent" } });
+    expect(screen.getByText("rent@example.com")).toBeInTheDocument();
+    expect(screen.queryByText("cafe@example.com")).not.toBeInTheDocument();
+    fireEvent.change(searchField, { target: { value: "new@example.com" } });
+    expect(screen.getByText("new@example.com")).toBeInTheDocument();
   });
 
   test("shows stepper with 4 steps", () => {
@@ -80,7 +95,7 @@ describe("SendMoney Page", () => {
       fireEvent.click(screen.getByRole("button", { name }));
     };
 
-    fireEvent.click(screen.getByText("John Smith"));
+    fireEvent.click(await screen.findByText("cafe@example.com"));
     await next(/Continue/i);
     fireEvent.change(await screen.findByLabelText(/Amount/i), {
       target: { value: "25" },
@@ -94,7 +109,7 @@ describe("SendMoney Page", () => {
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(paymentService.sendMoney).toHaveBeenCalledWith(
       expect.objectContaining({
-        recipient: "john.smith@example.com",
+        recipient: "cafe@example.com",
         amount: 25,
       }),
     );

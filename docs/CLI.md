@@ -1,5 +1,7 @@
 # CLI Reference
 
+> **Documentation status:** parts of this guide were written before the implementation settled and may describe features that are only planned (for example refunds, recurring payments, SMS or RabbitMQ). [FEATURE_MATRIX.md](FEATURE_MATRIX.md) and [API.md](API.md) describe what the code does today.
+
 Command-line interface documentation for PayNext management scripts and tools.
 
 ## Table of Contents
