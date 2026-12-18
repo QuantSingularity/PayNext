@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -13,16 +13,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  apiClient,
-  mockApiClient,
-  useMockData,
-  type Transaction,
-  type BalanceData,
-} from "@/lib/api-client";
+import { api, type Transaction } from "@/lib/api-client";
+import { parsePaymentLink } from "@/lib/payment-link";
+import { STATUS_LABELS, summarize } from "@/lib/payment-status";
 import { formatDate, formatCurrency } from "@/lib/utils";
 import { Colors, Shadow } from "@/lib/theme";
 import QrScannerScreen from "@/components/QrScanner";
@@ -49,16 +45,23 @@ export default function HomeScreen() {
 
   const loadData = async () => {
     try {
-      const client = useMockData ? mockApiClient : apiClient;
       const [balRes, txRes] = await Promise.all([
-        client.getBalance(),
-        client.getTransactions(5),
+        api.getBalance(),
+        api.getTransactions(200),
       ]);
       if (balRes.success && balRes.data) {
-        setBalance((balRes.data as BalanceData).balance);
+        setBalance(balRes.data.balance);
       }
       if (txRes.success && txRes.data) {
-        setTransactions(txRes.data as Transaction[]);
+        setTransactions(txRes.data);
+      }
+      if (!balRes.success || !txRes.success) {
+        Alert.alert(
+          "Error",
+          balRes.error?.message ??
+            txRes.error?.message ??
+            "Could not load your data.",
+        );
       }
     } catch (err) {
       console.error("Dashboard load error:", err);
@@ -72,9 +75,13 @@ export default function HomeScreen() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  // Reload whenever the tab is shown, so a payment just sent appears at once.
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -83,34 +90,19 @@ export default function HomeScreen() {
 
   const handleScanSuccess = (data: string) => {
     setScannerOpen(false);
-    try {
-      if (data.startsWith("paynext://")) {
-        const url = new URL(data);
-        const action = url.hostname;
-        if (action === "request") {
-          const dp = url.searchParams.get("details");
-          if (dp) {
-            const d = JSON.parse(decodeURIComponent(dp));
-            router.push(
-              `/tabs/send?recipient=${d.userId}&amount=${d.amount}&memo=${encodeURIComponent(d.memo || "")}`,
-            );
-          }
-        } else if (action === "pay") {
-          const dp = url.searchParams.get("details");
-          if (dp) {
-            const d = JSON.parse(decodeURIComponent(dp));
-            router.push(
-              `/tabs/send?recipient=${d.recipient}&amount=${d.amount}`,
-            );
-          }
-        }
-      } else {
-        router.push(`/tabs/send?recipient=${encodeURIComponent(data)}`);
-      }
-    } catch {
+    const link = parsePaymentLink(data);
+    if (!link) {
       Alert.alert("Invalid QR Code", "The QR code format is not recognised.");
+      return;
     }
+    const query = [`recipient=${encodeURIComponent(link.recipient)}`];
+    if (link.amount !== undefined) query.push(`amount=${link.amount}`);
+    if (link.memo) query.push(`memo=${encodeURIComponent(link.memo)}`);
+    router.push(`/tabs/send?${query.join("&")}` as never);
   };
+
+  const summary = summarize(transactions);
+  const recent = transactions.slice(0, 5);
 
   const QuickAction = ({
     icon,
@@ -164,9 +156,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View>
             <Text style={[styles.headerGreeting, { color: textSecondary }]}>
-              {user
-                ? `Welcome back, ${user.name.split(" ")[0]} 👋`
-                : "Good day"}
+              {user ? `Welcome back, ${user.name.split(" ")[0]}` : "Good day"}
             </Text>
             <Text style={[styles.headerTitle, { color: textPrimary }]}>
               PayNext
@@ -177,15 +167,16 @@ export default function HomeScreen() {
               styles.notifBtn,
               { backgroundColor: surface, borderColor: border },
             ]}
-            onPress={() => router.push("/tabs/profile")}
+            onPress={() => router.push("/tabs/transactions")}
             activeOpacity={0.7}
+            accessibilityLabel="Payments under review"
           >
             <Ionicons
               name="notifications-outline"
               size={20}
               color={textSecondary}
             />
-            <View style={styles.notifDot} />
+            {summary.heldForReview > 0 && <View style={styles.notifDot} />}
           </TouchableOpacity>
         </View>
 
@@ -200,7 +191,7 @@ export default function HomeScreen() {
           <View style={styles.decorCircle1} />
           <View style={styles.decorCircle2} />
 
-          <Text style={styles.balanceLabel}>Available Balance</Text>
+          <Text style={styles.balanceLabel}>Total Sent</Text>
           {loading ? (
             <ActivityIndicator
               color="rgba(255,255,255,0.8)"
@@ -212,27 +203,31 @@ export default function HomeScreen() {
               {balance !== null ? formatCurrency(balance) : "-"}
             </Text>
           )}
-          <Text style={styles.balanceSub}>USD • PayNext Wallet</Text>
+          <Text style={styles.balanceSub}>USD • accepted payments</Text>
 
           <View style={styles.balanceStats}>
             <View style={styles.balanceStat}>
               <Ionicons
-                name="arrow-down-circle"
+                name="calendar-outline"
                 size={16}
                 color="rgba(255,255,255,0.7)"
               />
-              <Text style={styles.balanceStatLabel}>Income</Text>
-              <Text style={styles.balanceStatValue}>$2,850.00</Text>
+              <Text style={styles.balanceStatLabel}>This month</Text>
+              <Text style={styles.balanceStatValue}>
+                {formatCurrency(summary.monthSpending)}
+              </Text>
             </View>
             <View style={styles.balanceStatDivider} />
             <View style={styles.balanceStat}>
               <Ionicons
-                name="arrow-up-circle"
+                name="time-outline"
                 size={16}
                 color="rgba(255,255,255,0.7)"
               />
-              <Text style={styles.balanceStatLabel}>Expenses</Text>
-              <Text style={styles.balanceStatValue}>$1,615.44</Text>
+              <Text style={styles.balanceStatLabel}>Under review</Text>
+              <Text style={styles.balanceStatValue}>
+                {summary.heldForReview}
+              </Text>
             </View>
           </View>
         </LinearGradient>
@@ -316,7 +311,7 @@ export default function HomeScreen() {
                 />
               </View>
             ))
-          ) : transactions.length === 0 ? (
+          ) : recent.length === 0 ? (
             <View style={styles.emptyState}>
               <View
                 style={[
@@ -338,30 +333,29 @@ export default function HomeScreen() {
               </Text>
             </View>
           ) : (
-            transactions.map((tx, idx) => (
+            recent.map((tx, idx) => (
               <View key={tx.id}>
-                <View style={styles.txRow}>
+                <TouchableOpacity
+                  style={styles.txRow}
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    router.push(`/account/payment?id=${tx.id}` as never)
+                  }
+                >
                   <View
                     style={[
                       styles.txIcon,
                       {
-                        backgroundColor:
-                          tx.amount < 0
-                            ? isDark
-                              ? "rgba(239,68,68,0.15)"
-                              : "#fef2f2"
-                            : isDark
-                              ? "rgba(34,197,94,0.15)"
-                              : "#f0fdf4",
+                        backgroundColor: isDark
+                          ? "rgba(239,68,68,0.15)"
+                          : "#fef2f2",
                       },
                     ]}
                   >
                     <Ionicons
-                      name={tx.amount < 0 ? "arrow-up" : "arrow-down"}
+                      name="arrow-up"
                       size={18}
-                      color={
-                        tx.amount < 0 ? Colors.errorMid : Colors.successMid
-                      }
+                      color={Colors.errorMid}
                     />
                   </View>
                   <View style={styles.txInfo}>
@@ -369,37 +363,30 @@ export default function HomeScreen() {
                       style={[styles.txDesc, { color: textPrimary }]}
                       numberOfLines={1}
                     >
-                      {tx.description}
+                      {tx.recipient}
+                      {tx.description !== "Payment"
+                        ? ` · ${tx.description}`
+                        : ""}
                     </Text>
                     <Text style={[styles.txDate, { color: textSecondary }]}>
                       {formatDate(tx.date)}
-                      {tx.status && (
-                        <Text
-                          style={
-                            tx.status === "completed"
-                              ? styles.statusCompleted
-                              : styles.statusPending
-                          }
-                        >
-                          {" "}
-                          {tx.status}
-                        </Text>
-                      )}
+                      <Text
+                        style={
+                          tx.status === "pending"
+                            ? styles.statusCompleted
+                            : styles.statusPending
+                        }
+                      >
+                        {" "}
+                        {STATUS_LABELS[tx.status].toLowerCase()}
+                      </Text>
                     </Text>
                   </View>
-                  <Text
-                    style={[
-                      styles.txAmount,
-                      {
-                        color:
-                          tx.amount < 0 ? Colors.errorMid : Colors.successMid,
-                      },
-                    ]}
-                  >
-                    {tx.amount < 0 ? "-" : "+"}${Math.abs(tx.amount).toFixed(2)}
+                  <Text style={[styles.txAmount, { color: Colors.errorMid }]}>
+                    -{formatCurrency(tx.amount)}
                   </Text>
-                </View>
-                {idx < transactions.length - 1 && (
+                </TouchableOpacity>
+                {idx < recent.length - 1 && (
                   <View style={[styles.divider, { backgroundColor: border }]} />
                 )}
               </View>

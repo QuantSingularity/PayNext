@@ -19,7 +19,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { apiClient, mockApiClient, useMockData } from "@/lib/api-client";
+import { api } from "@/lib/api-client";
+import { formatCurrency } from "@/lib/utils";
 import { Colors, Shadow } from "@/lib/theme";
 
 const schema = z.object({
@@ -72,43 +73,43 @@ export default function SendScreen() {
   const watchedAmount = watch("amount");
 
   useEffect(() => {
-    if (params.recipient)
-      setValue("recipient", decodeURIComponent(params.recipient));
+    // expo-router has already decoded these values; decoding again would corrupt
+    // or throw on text that contains a percent sign.
+    if (params.recipient) setValue("recipient", params.recipient);
     if (params.amount) {
       const n = parseFloat(params.amount);
       if (!isNaN(n) && n > 0) setValue("amount", n);
     }
-    if (params.memo) setValue("memo", decodeURIComponent(params.memo));
+    if (params.memo) setValue("memo", params.memo);
   }, [params.recipient, params.amount, params.memo, setValue]);
 
   const onSubmit = async (data: FormData) => {
     setIsSubmitting(true);
     try {
-      const client = useMockData ? mockApiClient : apiClient;
-      const res = await client.sendPayment({
+      const res = await api.sendPayment({
         recipient: data.recipient,
         amount: data.amount,
         memo: data.memo,
       });
       if (res.success && res.data) {
-        const { transactionId, status } = res.data;
-        const amount = `$${data.amount.toFixed(2)}`;
+        const { transactionId, status, category } = res.data;
+        const amount = formatCurrency(data.amount);
         reset();
-        if (status === "DECLINED") {
+        if (status === "declined") {
           Alert.alert(
             "Payment Declined",
             `${amount} to ${data.recipient} was declined and no money was sent.`,
           );
-        } else if (status === "UNDER_REVIEW") {
+        } else if (status === "under_review") {
           Alert.alert(
             "Payment Under Review",
-            `${amount} to ${data.recipient} is being checked. We will notify you.`,
+            `${amount} to ${data.recipient} is being checked. Turn on Payment alerts in Profile to be told when it is decided.`,
           );
         } else {
           setLastTxId(transactionId);
           Alert.alert(
-            "✓ Payment Sent!",
-            `${amount} sent to ${data.recipient} successfully.`,
+            "Payment Sent",
+            `${amount} sent to ${data.recipient}.${category ? ` Category: ${category}.` : ""}`,
             [{ text: "Done", onPress: () => setLastTxId(null) }],
           );
         }
@@ -433,7 +434,7 @@ export default function SendScreen() {
               color={textSecondary}
             />
             <Text style={[styles.securityText, { color: textSecondary }]}>
-              Secured with end-to-end encryption
+              Every payment is screened for fraud before it is processed
             </Text>
           </View>
         </ScrollView>

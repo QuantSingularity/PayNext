@@ -1,4 +1,3 @@
-import { getSecureItem } from "@/lib/secure-token";
 import React, {
   createContext,
   useCallback,
@@ -6,25 +5,35 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { getSecureItem } from "@/lib/secure-token";
 import {
+  api,
   apiClient,
-  mockApiClient,
-  useMockData,
+  type ProfileUpdate,
   type User,
 } from "@/lib/api-client";
+
+export interface AuthResult {
+  ok: boolean;
+  error?: string;
+}
 
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<boolean>;
-  register: (name: string, email: string, password: string) => Promise<boolean>;
-  logout: () => Promise<void>;
-  updateProfile: (data: {
+  login: (username: string, password: string) => Promise<AuthResult>;
+  /** Creates the account and signs in. `name` is saved to the profile afterwards. */
+  register: (data: {
+    username: string;
+    email: string;
+    password: string;
     name?: string;
-    email?: string;
-    phone?: string;
-  }) => Promise<boolean>;
+  }) => Promise<AuthResult>;
+  logout: () => Promise<void>;
+  updateProfile: (data: ProfileUpdate) => Promise<AuthResult>;
+  changePassword: (current: string, next: string) => Promise<AuthResult>;
+  deactivateAccount: () => Promise<AuthResult>;
   refreshUser: () => Promise<void>;
 }
 
@@ -35,23 +44,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    try {
-      const client = useMockData ? mockApiClient : apiClient;
-      const response = await client.getUserProfile();
-      if (response.success && response.data) {
-        setUser(response.data as User);
-      }
-    } catch (error) {
-      console.error("Failed to refresh user:", error);
+    const response = await api.getUserProfile();
+    if (response.success && response.data) {
+      setUser(response.data);
     }
   }, []);
 
+  // A rejected token (expired or revoked) signs the user out wherever they are.
   useEffect(() => {
-    const initAuth = async () => {
+    apiClient.setUnauthorizedHandler(() => setUser(null));
+    return () => apiClient.setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
+    const restoreSession = async () => {
       try {
         const token = await getSecureItem("auth_token");
         if (token) {
-          await apiClient.loadToken();
+          await api.loadToken();
           await refreshUser();
         }
       } catch (error) {
@@ -60,69 +70,100 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     };
-    initAuth();
+    restoreSession();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
-    try {
-      if (useMockData) {
-        const response = await mockApiClient.login(email, password);
-        if (response.success && response.data) {
-          await apiClient.setToken(response.data.token);
-          setUser(response.data.user);
-          return true;
-        }
-        return false;
-      } else {
-        const response = await apiClient.login(email, password);
-        if (response.success && response.data) {
-          await apiClient.setToken(response.data.token);
-          setUser(response.data.user);
-          return true;
-        }
-        return false;
-      }
-    } catch (error) {
-      console.error("Login error:", error);
-      return false;
+  const login = async (
+    username: string,
+    password: string,
+  ): Promise<AuthResult> => {
+    const response = await api.login(username, password);
+    if (response.success && response.data) {
+      await api.setToken(response.data.token);
+      setUser(response.data.user);
+      return { ok: true };
     }
+    return {
+      ok: false,
+      error:
+        response.error?.status === 401
+          ? "Invalid username or password."
+          : (response.error?.message ?? "Sign in failed."),
+    };
   };
 
-  const register = async (
-    name: string,
-    email: string,
-    password: string,
-  ): Promise<boolean> => {
-    try {
-      const client = useMockData ? mockApiClient : apiClient;
-      const response = await client.register({ name, email, password });
-      return response.success;
-    } catch {
-      return false;
+  const updateProfile = async (data: ProfileUpdate): Promise<AuthResult> => {
+    const response = await api.updateUserProfile(data);
+    if (response.success && response.data) {
+      setUser(response.data);
+      return { ok: true };
     }
+    return {
+      ok: false,
+      error: response.error?.message ?? "Could not update the profile.",
+    };
+  };
+
+  const register = async (data: {
+    username: string;
+    email: string;
+    password: string;
+    name?: string;
+  }): Promise<AuthResult> => {
+    const created = await api.register({
+      username: data.username,
+      email: data.email,
+      password: data.password,
+    });
+    if (!created.success) {
+      return {
+        ok: false,
+        error: created.error?.message ?? "Could not create the account.",
+      };
+    }
+    const signedIn = await login(data.username, data.password);
+    if (!signedIn.ok) {
+      return {
+        ok: false,
+        error:
+          "Your account was created, but signing in failed. Please sign in.",
+      };
+    }
+    if (data.name?.trim()) {
+      await updateProfile({ name: data.name.trim() });
+    }
+    return { ok: true };
   };
 
   const logout = async (): Promise<void> => {
-    await apiClient.clearToken();
+    await api.clearToken();
     setUser(null);
   };
 
-  const updateProfile = async (data: {
-    name?: string;
-    email?: string;
-    phone?: string;
-  }): Promise<boolean> => {
-    try {
-      const client = useMockData ? mockApiClient : apiClient;
-      const response = await client.updateUserProfile(data);
-      if (response.success && response.data) {
-        setUser((prev) => (prev ? { ...prev, ...data } : null));
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
+  const changePassword = async (
+    current: string,
+    next: string,
+  ): Promise<AuthResult> => {
+    const response = await api.changePassword(current, next);
+    return response.success
+      ? { ok: true }
+      : {
+          ok: false,
+          error: response.error?.message ?? "Could not change the password.",
+        };
+  };
+
+  const deactivateAccount = async (): Promise<AuthResult> => {
+    if (!user) return { ok: false, error: "Not signed in." };
+    const response = await api.deactivateAccount(user.id);
+    if (!response.success) {
+      return {
+        ok: false,
+        error: response.error?.message ?? "Could not deactivate the account.",
+      };
     }
+    await logout();
+    return { ok: true };
   };
 
   return (
@@ -135,6 +176,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         register,
         logout,
         updateProfile,
+        changePassword,
+        deactivateAccount,
         refreshUser,
       }}
     >

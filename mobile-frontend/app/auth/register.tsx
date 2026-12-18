@@ -21,12 +21,28 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { Colors, Shadow } from "@/lib/theme";
+import {
+  isValidEmail,
+  isValidPassword,
+  isValidUsername,
+  PASSWORD_HINT,
+} from "@/lib/validation";
 
 const schema = z
   .object({
-    name: z.string().min(2, "Name must be at least 2 characters."),
-    email: z.string().email("Please enter a valid email address."),
-    password: z.string().min(8, "Password must be at least 8 characters."),
+    name: z.string().trim().min(2, "Name must be at least 2 characters."),
+    username: z
+      .string()
+      .trim()
+      .refine(
+        isValidUsername,
+        "Username must be 3-50 characters with no spaces.",
+      ),
+    email: z
+      .string()
+      .trim()
+      .refine(isValidEmail, "Please enter a valid email address."),
+    password: z.string().refine(isValidPassword, PASSWORD_HINT + "."),
     confirmPassword: z.string(),
   })
   .refine((d) => d.password === d.confirmPassword, {
@@ -37,7 +53,7 @@ const schema = z
 type FormData = z.infer<typeof schema>;
 
 export default function RegisterScreen() {
-  const { register, login } = useAuth();
+  const { register } = useAuth();
   const router = useRouter();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -61,31 +77,28 @@ export default function RegisterScreen() {
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", email: "", password: "", confirmPassword: "" },
+    defaultValues: {
+      name: "",
+      username: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
   });
 
   const onSubmit = async (data: FormData) => {
     setIsLoading(true);
-    const success = await register(data.name, data.email, data.password);
-    if (success) {
-      // Auto-login after registration
-      const loggedIn = await login(data.email, data.password);
-      setIsLoading(false);
-      if (loggedIn) {
-        router.replace("/tabs");
-      } else {
-        Alert.alert(
-          "Account Created!",
-          "Please sign in with your new account.",
-          [{ text: "OK", onPress: () => router.replace("/auth/login") }],
-        );
-      }
+    const result = await register({
+      name: data.name,
+      username: data.username,
+      email: data.email,
+      password: data.password,
+    });
+    setIsLoading(false);
+    if (result.ok) {
+      router.replace("/tabs");
     } else {
-      setIsLoading(false);
-      Alert.alert(
-        "Registration Failed",
-        "Could not create account. Please try again.",
-      );
+      Alert.alert("Registration Failed", result.error ?? "Please try again.");
     }
   };
 
@@ -97,6 +110,15 @@ export default function RegisterScreen() {
       placeholder: "John Doe",
       keyboard: "default" as const,
       autoCapitalize: "words" as const,
+      secure: false,
+    },
+    {
+      name: "username" as const,
+      label: "Username",
+      icon: "at-outline" as const,
+      placeholder: "Used to sign in",
+      keyboard: "default" as const,
+      autoCapitalize: "none" as const,
       secure: false,
     },
     {
@@ -112,7 +134,7 @@ export default function RegisterScreen() {
       name: "password" as const,
       label: "Password",
       icon: "lock-closed-outline" as const,
-      placeholder: "Min. 8 characters",
+      placeholder: "8-20 characters",
       keyboard: "default" as const,
       autoCapitalize: "none" as const,
       secure: true,
@@ -242,16 +264,19 @@ export default function RegisterScreen() {
               );
             })}
 
-            {/* Terms */}
+            {/* Password rule and privacy note */}
             <Text style={[styles.terms, { color: textSecondary }]}>
-              By creating an account you agree to our{" "}
-              <Text style={{ color: Colors.primary, fontWeight: "600" }}>
-                Terms of Service
-              </Text>{" "}
-              and{" "}
-              <Text style={{ color: Colors.primary, fontWeight: "600" }}>
-                Privacy Policy
+              Password: {PASSWORD_HINT}.
+            </Text>
+            <Text style={[styles.terms, { color: textSecondary }]}>
+              See how the app handles your data in{" "}
+              <Text
+                style={{ color: Colors.primary, fontWeight: "600" }}
+                onPress={() => router.push("/privacy")}
+              >
+                Privacy &amp; data
               </Text>
+              .
             </Text>
 
             {/* Submit */}

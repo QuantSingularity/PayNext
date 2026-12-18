@@ -22,7 +22,10 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiClient, mockApiClient, useMockData } from "@/lib/api-client";
+import { useRouter } from "expo-router";
+import { api } from "@/lib/api-client";
+import { buildPaymentLink } from "@/lib/payment-link";
+import { formatCurrency } from "@/lib/utils";
 import { Colors, Shadow } from "@/lib/theme";
 
 const schema = z.object({
@@ -30,6 +33,7 @@ const schema = z.object({
     .number({ invalid_type_error: "Amount must be a number." })
     .positive("Amount must be positive.")
     .multipleOf(0.01, "At most 2 decimal places."),
+  payer: z.string().optional(),
   memo: z.string().optional(),
 });
 
@@ -43,6 +47,7 @@ interface RequestData {
 
 export default function RequestScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -65,25 +70,25 @@ export default function RequestScreen() {
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { amount: undefined, memo: "" },
+    defaultValues: { amount: undefined, payer: "", memo: "" },
   });
 
   const onSubmit = async (data: FormData) => {
     setIsSubmitting(true);
     try {
-      const client = useMockData ? mockApiClient : apiClient;
-      const res = await client.requestPayment({
+      const res = await api.requestPayment({
         amount: data.amount,
         memo: data.memo,
+        payer: data.payer,
       });
-      if (res.success) {
-        const paymentDetails = {
-          userId: user?.id || "user",
+      if (res.success && res.data) {
+        // The link carries the requester's username, which is what Send pays.
+        const qrValue = buildPaymentLink({
+          recipient: user?.username ?? "",
           amount: data.amount,
-          memo: data.memo || "Payment Request",
-          timestamp: Date.now(),
-        };
-        const qrValue = `paynext://request?details=${encodeURIComponent(JSON.stringify(paymentDetails))}`;
+          memo: data.memo || undefined,
+          ref: res.data.requestId,
+        });
         setRequestData({ amount: data.amount, memo: data.memo || "", qrValue });
       } else {
         Alert.alert(
@@ -110,7 +115,7 @@ export default function RequestScreen() {
     try {
       await Share.share({
         title: "PayNext Payment Request",
-        message: `Please pay me $${requestData.amount.toFixed(2)}${requestData.memo ? ` for ${requestData.memo}` : ""}.\n\n${requestData.qrValue}`,
+        message: `Please pay me ${formatCurrency(requestData.amount)}${requestData.memo ? ` for ${requestData.memo}` : ""}.\n\n${requestData.qrValue}`,
       });
     } catch {
       handleCopy();
@@ -149,7 +154,7 @@ export default function RequestScreen() {
                 Request Money
               </Text>
               <Text style={[styles.pageSubtitle, { color: textSecondary }]}>
-                Generate a QR payment link
+                Create a request and share it as a QR code
               </Text>
             </View>
           </View>
@@ -211,6 +216,44 @@ export default function RequestScreen() {
                 {errors.amount && (
                   <Text style={styles.errorText}>{errors.amount.message}</Text>
                 )}
+              </View>
+
+              {/* Payer */}
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: textPrimary }]}>
+                  From{" "}
+                  <Text style={{ color: textSecondary, fontWeight: "400" }}>
+                    (Optional)
+                  </Text>
+                </Text>
+                <Controller
+                  control={control}
+                  name="payer"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <View
+                      style={[
+                        styles.inputWrap,
+                        { backgroundColor: inputBg, borderColor: border },
+                      ]}
+                    >
+                      <Ionicons
+                        name="person-outline"
+                        size={16}
+                        color={textSecondary}
+                        style={styles.inputIcon}
+                      />
+                      <TextInput
+                        style={[styles.input, { color: textPrimary }]}
+                        placeholder="Who should pay?"
+                        placeholderTextColor={textSecondary}
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        autoCapitalize="none"
+                      />
+                    </View>
+                  )}
+                />
               </View>
 
               {/* Memo */}
@@ -286,7 +329,7 @@ export default function RequestScreen() {
                   Your Payment Request
                 </Text>
                 <Text style={styles.qrAmount}>
-                  ${requestData.amount.toFixed(2)}
+                  {formatCurrency(requestData.amount)}
                 </Text>
                 {requestData.memo !== "" && (
                   <Text style={[styles.qrMemo, { color: textSecondary }]}>
@@ -366,6 +409,17 @@ export default function RequestScreen() {
               </TouchableOpacity>
             </View>
           )}
+
+          <TouchableOpacity
+            style={styles.newRequestBtn}
+            onPress={() => router.push("/account/requests" as never)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="time-outline" size={16} color={Colors.primary} />
+            <Text style={[styles.newRequestText, { color: Colors.primary }]}>
+              View my requests
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

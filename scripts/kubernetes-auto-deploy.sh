@@ -1,195 +1,91 @@
-#!/bin/bash
-
-# =====================================================
-#   PayNext - Secure Kubernetes Deployment Automation
-# =====================================================
-# This script automates the secure build and deployment of a single service
-# to a local Kubernetes environment (Minikube), with enhanced security,
-# logging, and robustness for a financial environment.
-
-# -----------------------------------------------------
-# Security and Robustness Configuration
-# -----------------------------------------------------
-# -e: Exit immediately if a command exits with a non-zero status.
-# -u: Treat unset variables as an error.
-# -o pipefail: Exit status of a pipeline is the status of the last command
-#             to exit with a non-zero status.
+#!/usr/bin/env bash
+# Build images inside Minikube and install or upgrade the Helm chart.
+#
+#   MINIKUBE_PROFILE   Minikube profile (default: paynext)
+#   NAMESPACE          Kubernetes namespace (default: paynext; the chart expects this name)
+#   RELEASE_NAME       Helm release name (default: paynext)
 set -euo pipefail
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-# --------------------
-# Color Definitions
-# --------------------
-GREEN='\033[0;32m'
-BLUE='\033[0;34m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+MINIKUBE_PROFILE="${MINIKUBE_PROFILE:-paynext}"
+NAMESPACE="${NAMESPACE:-paynext}"
+RELEASE_NAME="${RELEASE_NAME:-paynext}"
+SECRET_NAME="paynext-secrets"
 
-# --------------------
-# Helper Functions
-# --------------------
-
-# Log function with timestamp and log level
-log() {
-    local level="$1"
-    local message="$2"
-    local color_code=""
-
-    case "$level" in
-        INFO) color_code="$BLUE" ;;
-        SUCCESS) color_code="$GREEN" ;;
-        WARNING) color_code="$YELLOW" ;;
-        ERROR) color_code="$RED" ;;
-        *) color_code="$NC" ;;
-    esac
-
-    echo -e "$(date '+%Y-%m-%d %H:%M:%S') [${color_code}${level}${NC}] ${message}"
-}
-
-# Print section headers
-section() {
-    log INFO "====================================================="
-    log INFO "  $1"
-    log INFO "====================================================="
-}
-
-# Execute a command securely and handle errors
-# Usage: execute "command to run" "success message" [continue_on_error]
-execute() {
-    local cmd="$1"
-    local msg="$2"
-    local continue_on_error="${3:-false}"
-    local temp_file
-    
-    log INFO "Executing: $cmd"
-
-    # Execute command, redirecting stderr to a temporary file for logging
-    temp_file=$(mktemp)
-    if eval "$cmd" 2> "$temp_file"; then
-        log SUCCESS "$msg"
-        rm -f "$temp_file"
-        return 0
-    else
-        local exit_code=$?
-        log ERROR "Command failed (Exit code: $exit_code): $cmd"
-        log ERROR "Error Output:"
-        while IFS= read -r line; do log ERROR "  $line"; done < "$temp_file"
-        rm -f "$temp_file"
-        
-        if [[ "$continue_on_error" != "true" ]]; then
-            log ERROR "Aborting script due to critical error."
-            exit $exit_code
-        fi
-        return 1
-    fi
-}
-
-# Check if a command exists
-command_exists() {
-    command -v "$1" >/dev/null 2>&1
-}
-
-# Function to display usage information
 usage() {
-    section "Usage Information"
-    log INFO "Usage: $0 <service-name>"
-    log INFO "Example: $0 user-service"
-    log INFO "Deploys a specified service to the local Minikube cluster."
-    exit 1
+    cat <<EOF2
+Usage: $(basename "$0") <service-name|all>
+
+Builds the image(s) in Minikube's Docker daemon, installs the Helm chart from
+infrastructure/kubernetes, and restarts the deployment(s) of the built service(s).
+Creates the '$SECRET_NAME' Secret with random values if it does not exist.
+
+Services: ${BACKEND_SERVICES[*]} ${ML_SERVICES[*]} web-frontend
+EOF2
 }
 
-# --------------------
-# Configuration
-# --------------------
+# Name of the Deployment the chart creates for a service.
+deployment_name() {
+    if [[ "$1" == "web-frontend" ]]; then echo "fintech-payment-frontend"; else echo "$1"; fi
+}
 
-MINIKUBE_PROFILE="paynext-dev" # Use a specific profile name for isolation
-K8S_TEMPLATES_DIR="kubernetes/templates"
-
-# --------------------
-# Main Logic
-# --------------------
-
-# Check for required arguments
-if [ "$#" -ne 1 ]; then
-    usage
-fi
-
-SERVICE_NAME="$1"
-
-# Check prerequisites
-section "Prerequisites Check"
-if ! command_exists minikube; then
-    log ERROR "Minikube is not installed. Please install Minikube."
+case "${1:-}" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    "")
+        usage >&2
+        exit 1
+        ;;
+esac
+[[ $# -eq 1 ]] || {
+    usage >&2
     exit 1
-fi
-if ! command_exists kubectl; then
-    log ERROR "kubectl is not installed. Please install kubectl."
-    exit 1
-fi
-if ! command_exists docker; then
-    log ERROR "Docker is not installed. Please install Docker."
-    exit 1
-fi
-
-# Start Minikube
-section "Minikube Setup"
-log INFO "Checking if Minikube is already running with profile $MINIKUBE_PROFILE..."
-if minikube status --profile="$MINIKUBE_PROFILE" | grep -q "Running"; then
-    log SUCCESS "Minikube is already running. Skipping start."
+}
+target="$1"
+if [[ "$target" == "all" ]]; then
+    mapfile -t services < <(all_image_services)
 else
-    log INFO "Starting Minikube with profile $MINIKUBE_PROFILE..."
-    execute "minikube start --profile=$MINIKUBE_PROFILE" "Minikube started successfully."
+    image_repo "$target" >/dev/null || die "Unknown service: $target"
+    services=("$target")
 fi
 
-# Configure shell to use Minikube's Docker daemon
-section "Configuring Docker Environment"
-log INFO "Using Minikube's Docker environment for image build..."
-# The eval command is necessary but must be executed carefully
-# shellcheck disable=SC2046
-if ! eval $(minikube -p "$MINIKUBE_PROFILE" docker-env); then
-    log ERROR "Failed to configure shell to use Minikube's Docker daemon."
-    exit 1
-fi
-log SUCCESS "Docker environment configured."
+need_cmd minikube kubectl helm docker openssl
 
-# Build Docker image
-section "Building Docker Image for $SERVICE_NAME"
-# Determine service path and image name
-if [[ "$SERVICE_NAME" == "frontend" ]]; then
-    SERVICE_PATH="web-frontend" # Assuming 'frontend' maps to 'web-frontend'
-else
-    SERVICE_PATH="backend/$SERVICE_NAME"
+mk_status="$(minikube status --profile="$MINIKUBE_PROFILE" 2>/dev/null || true)"
+if ! grep -q "host: Running" <<<"$mk_status"; then
+    run minikube start --profile="$MINIKUBE_PROFILE"
 fi
 
-IMAGE_NAME="fintech-$SERVICE_NAME:latest"
+# Build into Minikube's own Docker daemon so no registry is needed.
+eval "$(minikube -p "$MINIKUBE_PROFILE" docker-env)"
+for svc in "${services[@]}"; do
+    section "Building $svc"
+    build_image "$svc" latest
+done
 
-if [ ! -d "$SERVICE_PATH" ]; then
-    log ERROR "Service directory not found: $SERVICE_PATH. Cannot build image."
-    exit 1
+kubectl get namespace "$NAMESPACE" >/dev/null 2>&1 || run kubectl create namespace "$NAMESPACE"
+if ! kubectl -n "$NAMESPACE" get secret "$SECRET_NAME" >/dev/null 2>&1; then
+    log WARNING "Creating $SECRET_NAME with random values (local use only)."
+    run kubectl -n "$NAMESPACE" create secret generic "$SECRET_NAME" \
+        --from-literal=jwt_secret="$(openssl rand -hex 32)" \
+        --from-literal=db_username=paynext \
+        --from-literal=db_password="$(openssl rand -hex 24)"
 fi
 
-# Use execute for robust build process
-execute "docker build -t \"$IMAGE_NAME\" \"$SERVICE_PATH\"" "Docker image built successfully: $IMAGE_NAME"
+section "Installing the Helm chart"
+run helm upgrade --install "$RELEASE_NAME" "$CHART_DIR" --namespace "$NAMESPACE"
 
-# Deploy to Kubernetes
-section "Deploying $SERVICE_NAME to Kubernetes"
+for svc in "${services[@]}"; do
+    dep="$(deployment_name "$svc")"
+    if kubectl -n "$NAMESPACE" get deployment "$dep" >/dev/null 2>&1; then
+        run kubectl -n "$NAMESPACE" rollout restart "deployment/$dep"
+    else
+        log WARNING "Deployment '$dep' not found; is it disabled in values.yaml?"
+    fi
+done
 
-# Define the deployment and service YAML files
-DEPLOYMENT_FILE="$K8S_TEMPLATES_DIR/deployment-$SERVICE_NAME.yaml"
-SERVICE_FILE="$K8S_TEMPLATES_DIR/service-$SERVICE_NAME.yaml"
-
-# Check if the deployment files exist
-if [ ! -f "$DEPLOYMENT_FILE" ]; then
-    log ERROR "Deployment file not found: $DEPLOYMENT_FILE"
-    exit 1
-fi
-if [ ! -f "$SERVICE_FILE" ]; then
-    log ERROR "Service file not found: $SERVICE_FILE"
-    exit 1
-fi
-
-# Apply the deployment and service
-execute "kubectl apply -f \"$DEPLOYMENT_FILE\"" "Deployment for $SERVICE_NAME applied successfully."
-execute "kubectl apply -f \"$SERVICE_FILE\"" "Service for $SERVICE_NAME applied successfully."
-
-log SUCCESS "$SERVICE_NAME deployed successfully on Minikube."
+kubectl -n "$NAMESPACE" get pods
+log SUCCESS "Done. Reach the gateway with: kubectl -n $NAMESPACE port-forward svc/api-gateway 8002:8002"

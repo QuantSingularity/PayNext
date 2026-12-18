@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useCallback, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -10,21 +10,24 @@ import {
   useColorScheme,
   Alert,
   RefreshControl,
+  Share,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
-  apiClient,
-  mockApiClient,
-  useMockData,
+  api,
   type Transaction,
+  type TransactionStatus,
 } from "@/lib/api-client";
-import { formatDate } from "@/lib/utils";
+import { STATUS_LABELS, summarize, toCsv } from "@/lib/payment-status";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import { Colors, Shadow } from "@/lib/theme";
 
-type FilterType = "all" | "credit" | "debit";
+type FilterType = "all" | TransactionStatus;
 
 export default function TransactionsScreen() {
+  const router = useRouter();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -44,12 +47,14 @@ export default function TransactionsScreen() {
 
   const load = async () => {
     try {
-      const client = useMockData ? mockApiClient : apiClient;
-      const res = await client.getTransactions(50);
+      const res = await api.getTransactions(500);
       if (res.success && res.data) {
-        setTransactions(res.data as Transaction[]);
+        setTransactions(res.data);
       } else {
-        Alert.alert("Error", "Failed to load transactions.");
+        Alert.alert(
+          "Error",
+          res.error?.message ?? "Failed to load transactions.",
+        );
       }
     } catch (err) {
       console.error("TX load error:", err);
@@ -60,9 +65,23 @@ export default function TransactionsScreen() {
     }
   };
 
-  useEffect(() => {
-    load();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+
+  const exportCsv = async () => {
+    if (transactions.length === 0) {
+      Alert.alert("Nothing to export", "You have no payments yet.");
+      return;
+    }
+    await Share.share({
+      title: "PayNext payments",
+      message: toCsv(transactions),
+    });
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -71,12 +90,14 @@ export default function TransactionsScreen() {
 
   const filtered = useMemo(() => {
     let list = transactions;
-    if (filter !== "all") list = list.filter((tx) => tx.type === filter);
+    if (filter !== "all") list = list.filter((tx) => tx.status === filter);
     if (query.trim()) {
       const q = query.toLowerCase();
       list = list.filter(
         (tx) =>
           tx.description.toLowerCase().includes(q) ||
+          tx.recipient.toLowerCase().includes(q) ||
+          (tx.category ?? "").toLowerCase().includes(q) ||
           tx.date.includes(q) ||
           String(Math.abs(tx.amount)).includes(q),
       );
@@ -84,20 +105,7 @@ export default function TransactionsScreen() {
     return list;
   }, [transactions, query, filter]);
 
-  const totalIn = useMemo(
-    () =>
-      transactions
-        .filter((tx) => tx.amount > 0)
-        .reduce((s, tx) => s + tx.amount, 0),
-    [transactions],
-  );
-  const totalOut = useMemo(
-    () =>
-      transactions
-        .filter((tx) => tx.amount < 0)
-        .reduce((s, tx) => s + Math.abs(tx.amount), 0),
-    [transactions],
-  );
+  const summary = useMemo(() => summarize(transactions), [transactions]);
 
   const renderItem = ({
     item: tx,
@@ -105,88 +113,81 @@ export default function TransactionsScreen() {
   }: {
     item: Transaction;
     index: number;
-  }) => (
-    <View
-      style={[
-        styles.txRow,
-        {
-          borderBottomColor: border,
-          borderBottomWidth: index === filtered.length - 1 ? 0 : 1,
-        },
-      ]}
-    >
-      <View
+  }) => {
+    const accepted = tx.status === "pending";
+    const badgeBg =
+      tx.status === "declined"
+        ? isDark
+          ? "rgba(239,68,68,0.15)"
+          : "#fee2e2"
+        : accepted
+          ? isDark
+            ? "rgba(34,197,94,0.15)"
+            : "#dcfce7"
+          : isDark
+            ? "rgba(245,158,11,0.15)"
+            : "#fef3c7";
+    const badgeColor =
+      tx.status === "declined"
+        ? Colors.error
+        : accepted
+          ? Colors.success
+          : Colors.warning;
+    return (
+      <TouchableOpacity
+        activeOpacity={0.7}
+        onPress={() => router.push(`/account/payment?id=${tx.id}` as never)}
         style={[
-          styles.txIcon,
+          styles.txRow,
           {
-            backgroundColor:
-              tx.amount < 0
-                ? isDark
-                  ? "rgba(239,68,68,0.15)"
-                  : "#fef2f2"
-                : isDark
-                  ? "rgba(34,197,94,0.15)"
-                  : "#f0fdf4",
+            borderBottomColor: border,
+            borderBottomWidth: index === filtered.length - 1 ? 0 : 1,
           },
         ]}
       >
-        <Ionicons
-          name={tx.amount < 0 ? "arrow-up" : "arrow-down"}
-          size={18}
-          color={tx.amount < 0 ? Colors.errorMid : Colors.successMid}
-        />
-      </View>
-      <View style={styles.txInfo}>
-        <Text style={[styles.txDesc, { color: textPrimary }]} numberOfLines={1}>
-          {tx.description}
-        </Text>
-        <View style={styles.txMeta}>
-          <Text style={[styles.txDate, { color: textSecondary }]}>
-            {formatDate(tx.date)}
+        <View
+          style={[
+            styles.txIcon,
+            { backgroundColor: isDark ? "rgba(239,68,68,0.15)" : "#fef2f2" },
+          ]}
+        >
+          <Ionicons name="arrow-up" size={18} color={Colors.errorMid} />
+        </View>
+        <View style={styles.txInfo}>
+          <Text
+            style={[styles.txDesc, { color: textPrimary }]}
+            numberOfLines={1}
+          >
+            {tx.recipient}
+            {tx.description !== "Payment" ? ` · ${tx.description}` : ""}
           </Text>
-          {tx.status && (
-            <View
-              style={[
-                styles.statusBadge,
-                {
-                  backgroundColor:
-                    tx.status === "completed"
-                      ? isDark
-                        ? "rgba(34,197,94,0.15)"
-                        : "#dcfce7"
-                      : isDark
-                        ? "rgba(245,158,11,0.15)"
-                        : "#fef3c7",
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.statusText,
-                  {
-                    color:
-                      tx.status === "completed"
-                        ? Colors.success
-                        : Colors.warning,
-                  },
-                ]}
-              >
-                {tx.status}
+          <View style={styles.txMeta}>
+            <Text style={[styles.txDate, { color: textSecondary }]}>
+              {formatDate(tx.date)}
+              {tx.category ? ` · ${tx.category}` : ""}
+            </Text>
+            <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
+              <Text style={[styles.statusText, { color: badgeColor }]}>
+                {STATUS_LABELS[tx.status]}
               </Text>
             </View>
-          )}
+          </View>
         </View>
-      </View>
-      <Text
-        style={[
-          styles.txAmount,
-          { color: tx.amount < 0 ? Colors.errorMid : Colors.successMid },
-        ]}
-      >
-        {tx.amount < 0 ? "-" : "+"}${Math.abs(tx.amount).toFixed(2)}
-      </Text>
-    </View>
-  );
+        <Text
+          style={[
+            styles.txAmount,
+            {
+              color: tx.status === "declined" ? textSecondary : Colors.errorMid,
+              textDecorationLine:
+                tx.status === "declined" ? "line-through" : "none",
+            },
+          ]}
+        >
+          -{formatCurrency(tx.amount)}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
 
   const FilterPill = ({
     label,
@@ -228,9 +229,19 @@ export default function TransactionsScreen() {
               Transactions
             </Text>
             <Text style={[styles.pageSubtitle, { color: textSecondary }]}>
-              Your complete payment history
+              Payments you have sent
             </Text>
           </View>
+          <TouchableOpacity
+            onPress={exportCsv}
+            accessibilityLabel="Export payments as CSV"
+            style={[
+              styles.exportBtn,
+              { backgroundColor: surface, borderColor: border },
+            ]}
+          >
+            <Ionicons name="share-outline" size={20} color={textPrimary} />
+          </TouchableOpacity>
         </View>
 
         {/* Summary Cards */}
@@ -244,12 +255,16 @@ export default function TransactionsScreen() {
               },
             ]}
           >
-            <Ionicons name="arrow-down" size={16} color={Colors.successMid} />
+            <Ionicons
+              name="checkmark-done"
+              size={16}
+              color={Colors.successMid}
+            />
             <Text style={[styles.summaryLabel, { color: Colors.success }]}>
-              Money In
+              Total sent
             </Text>
             <Text style={[styles.summaryValue, { color: Colors.success }]}>
-              ${totalIn.toFixed(2)}
+              {formatCurrency(summary.totalSent)}
             </Text>
           </View>
           <View
@@ -261,12 +276,12 @@ export default function TransactionsScreen() {
               },
             ]}
           >
-            <Ionicons name="arrow-up" size={16} color={Colors.errorMid} />
+            <Ionicons name="time-outline" size={16} color={Colors.errorMid} />
             <Text style={[styles.summaryLabel, { color: Colors.error }]}>
-              Money Out
+              Under review
             </Text>
             <Text style={[styles.summaryValue, { color: Colors.error }]}>
-              ${totalOut.toFixed(2)}
+              {summary.heldForReview} held
             </Text>
           </View>
         </View>
@@ -301,8 +316,9 @@ export default function TransactionsScreen() {
         {/* Filter pills */}
         <View style={styles.filters}>
           <FilterPill label="All" value="all" />
-          <FilterPill label="Received" value="credit" />
-          <FilterPill label="Sent" value="debit" />
+          <FilterPill label="Pending" value="pending" />
+          <FilterPill label="Review" value="under_review" />
+          <FilterPill label="Declined" value="declined" />
         </View>
 
         {/* List */}
@@ -365,6 +381,14 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
+  exportBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   safe: { flex: 1 },
   container: { flex: 1, padding: 20, gap: 14 },
   header: {

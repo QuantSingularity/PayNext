@@ -21,10 +21,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { Colors, Shadow } from "@/lib/theme";
+import { useMockData } from "@/lib/api-client";
 
 const schema = z.object({
-  email: z.string().email("Please enter a valid email address."),
-  password: z.string().min(6, "Password must be at least 6 characters."),
+  username: z.string().trim().min(1, "Please enter your username."),
+  password: z.string().min(1, "Please enter your password."),
 });
 type FormData = z.infer<typeof schema>;
 
@@ -52,20 +53,17 @@ export default function LoginScreen() {
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { username: "", password: "" },
   });
 
   const onSubmit = async (data: FormData) => {
     setIsLoading(true);
-    const success = await login(data.email, data.password);
+    const result = await login(data.username, data.password);
     setIsLoading(false);
-    if (success) {
+    if (result.ok) {
       router.replace("/tabs");
     } else {
-      Alert.alert(
-        "Login Failed",
-        "Invalid email or password. Please try again.",
-      );
+      Alert.alert("Login Failed", result.error ?? "Please try again.");
     }
   };
 
@@ -113,45 +111,47 @@ export default function LoginScreen() {
               Sign in to your account
             </Text>
 
-            {/* Email */}
+            {/* Username */}
             <View style={styles.field}>
-              <Text style={[styles.label, { color: textPrimary }]}>Email</Text>
+              <Text style={[styles.label, { color: textPrimary }]}>
+                Username
+              </Text>
               <Controller
                 control={control}
-                name="email"
+                name="username"
                 render={({ field: { value, onChange, onBlur } }) => (
                   <View
                     style={[
                       styles.inputWrap,
                       {
                         backgroundColor: inputBg,
-                        borderColor: errors.email ? Colors.errorMid : border,
+                        borderColor: errors.username ? Colors.errorMid : border,
                       },
                     ]}
                   >
                     <Ionicons
-                      name="mail-outline"
+                      name="person-outline"
                       size={18}
                       color={textSecondary}
                       style={styles.inputIcon}
                     />
                     <TextInput
                       style={[styles.input, { color: textPrimary }]}
-                      placeholder="you@example.com"
+                      placeholder="Your username"
                       placeholderTextColor={textSecondary}
                       value={value}
                       onChangeText={onChange}
                       onBlur={onBlur}
                       autoCapitalize="none"
-                      keyboardType="email-address"
-                      textContentType="emailAddress"
-                      autoComplete="email"
+                      autoCorrect={false}
+                      textContentType="username"
+                      autoComplete="username"
                     />
                   </View>
                 )}
               />
-              {errors.email && (
-                <Text style={styles.errorText}>{errors.email.message}</Text>
+              {errors.username && (
+                <Text style={styles.errorText}>{errors.username.message}</Text>
               )}
             </View>
 
@@ -165,7 +165,7 @@ export default function LoginScreen() {
                   onPress={() =>
                     Alert.alert(
                       "Reset Password",
-                      "Password reset will be sent to your email.",
+                      "Password reset by e-mail is not available yet. If you can still sign in, change your password under Profile > Security.",
                     )
                   }
                 >
@@ -276,25 +276,27 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          {/* Demo hint */}
-          <View
-            style={[
-              styles.demoBox,
-              {
-                backgroundColor: isDark ? "rgba(25,118,210,0.1)" : "#e3f2fd",
-                borderColor: isDark ? "rgba(25,118,210,0.3)" : "#90caf9",
-              },
-            ]}
-          >
-            <Ionicons
-              name="information-circle-outline"
-              size={16}
-              color={Colors.primary}
-            />
-            <Text style={[styles.demoText, { color: Colors.primary }]}>
-              Demo mode: any email &amp; password works
-            </Text>
-          </View>
+          {/* Demo hint (sample-data mode only) */}
+          {useMockData && (
+            <View
+              style={[
+                styles.demoBox,
+                {
+                  backgroundColor: isDark ? "rgba(25,118,210,0.1)" : "#e3f2fd",
+                  borderColor: isDark ? "rgba(25,118,210,0.3)" : "#90caf9",
+                },
+              ]}
+            >
+              <Ionicons
+                name="information-circle-outline"
+                size={16}
+                color={Colors.primary}
+              />
+              <Text style={[styles.demoText, { color: Colors.primary }]}>
+                Demo mode: any username &amp; password works
+              </Text>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

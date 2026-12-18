@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -19,16 +19,89 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
-import { getInitials } from "@/lib/utils";
+import { usePreferences } from "@/contexts/PreferencesContext";
+import { api, type Transaction } from "@/lib/api-client";
+import { summarize } from "@/lib/payment-status";
+import { isValidEmail, isValidPhone } from "@/lib/validation";
+import { formatCurrency, getInitials } from "@/lib/utils";
 import { Colors, Shadow } from "@/lib/theme";
 
 const profileSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters."),
-  email: z.string().email("Please enter a valid email."),
-  phone: z.string().optional(),
+  name: z.string().trim().min(2, "Name must be at least 2 characters."),
+  email: z.string().trim().refine(isValidEmail, "Please enter a valid email."),
+  phone: z
+    .string()
+    .optional()
+    .refine(
+      (v) => !v || isValidPhone(v),
+      "Use international format, for example +15550142.",
+    ),
+  address: z.string().max(200, "At most 200 characters.").optional(),
+  city: z.string().max(50, "At most 50 characters.").optional(),
+  postalCode: z.string().max(20, "At most 20 characters.").optional(),
+  country: z.string().max(50, "At most 50 characters.").optional(),
 });
+
+const PROFILE_FIELDS = [
+  {
+    name: "name",
+    label: "Name",
+    keyboard: "default",
+    capitalize: "words",
+    placeholder: "",
+    optional: false,
+  },
+  {
+    name: "email",
+    label: "Email",
+    keyboard: "email-address",
+    capitalize: "none",
+    placeholder: "",
+    optional: false,
+  },
+  {
+    name: "phone",
+    label: "Phone",
+    keyboard: "phone-pad",
+    capitalize: "none",
+    placeholder: "+15550142",
+    optional: true,
+  },
+  {
+    name: "address",
+    label: "Address",
+    keyboard: "default",
+    capitalize: "words",
+    placeholder: "",
+    optional: true,
+  },
+  {
+    name: "city",
+    label: "City",
+    keyboard: "default",
+    capitalize: "words",
+    placeholder: "",
+    optional: true,
+  },
+  {
+    name: "postalCode",
+    label: "Postal code",
+    keyboard: "default",
+    capitalize: "characters",
+    placeholder: "",
+    optional: true,
+  },
+  {
+    name: "country",
+    label: "Country",
+    keyboard: "default",
+    capitalize: "words",
+    placeholder: "",
+    optional: true,
+  },
+] as const;
 type ProfileForm = z.infer<typeof profileSchema>;
 
 export default function ProfileScreen() {
@@ -39,8 +112,23 @@ export default function ProfileScreen() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const { prefs, supported, setPaymentAlerts, setBiometricLock } =
+    usePreferences();
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  useFocusEffect(
+    useCallback(() => {
+      api.getTransactions(500).then((res) => {
+        if (res.success && res.data) setTransactions(res.data);
+      });
+    }, []),
+  );
+  const summary = useMemo(() => summarize(transactions), [transactions]);
+
+  const changePreference = async (change: () => Promise<string | null>) => {
+    const error = await change();
+    if (error) Alert.alert("Could not change setting", error);
+  };
 
   const bg = isDark ? Colors.dark.background : Colors.background;
   const surface = isDark ? Colors.dark.surface : Colors.surface;
@@ -62,27 +150,35 @@ export default function ProfileScreen() {
       name: user?.name || "",
       email: user?.email || "",
       phone: user?.phone || "",
+      address: user?.address || "",
+      city: user?.city || "",
+      postalCode: user?.postalCode || "",
+      country: user?.country || "",
     },
   });
 
   useEffect(() => {
     if (user)
-      reset({ name: user.name, email: user.email, phone: user.phone || "" });
+      reset({
+        name: user.name,
+        email: user.email,
+        phone: user.phone || "",
+        address: user.address || "",
+        city: user.city || "",
+        postalCode: user.postalCode || "",
+        country: user.country || "",
+      });
   }, [user, reset]);
 
   const onProfileSubmit = async (values: ProfileForm) => {
     setIsSubmitting(true);
-    const success = await updateProfile({
-      name: values.name,
-      email: values.email,
-      phone: values.phone,
-    });
+    const result = await updateProfile(values);
     setIsSubmitting(false);
-    if (success) {
+    if (result.ok) {
       Alert.alert("Success", "Profile updated successfully!");
       setEditOpen(false);
     } else {
-      Alert.alert("Error", "Failed to update profile. Please try again.");
+      Alert.alert("Error", result.error ?? "Failed to update profile.");
     }
   };
 
@@ -124,7 +220,7 @@ export default function ProfileScreen() {
         {
           icon: "person-outline" as const,
           label: "Edit Profile",
-          sub: "Update name, email & phone",
+          sub: "Name, contact details and address",
           iconBg: isDark ? "rgba(25,118,210,0.2)" : "#e3f2fd",
           iconColor: Colors.primary,
           onPress: () => setEditOpen(true),
@@ -133,20 +229,25 @@ export default function ProfileScreen() {
         {
           icon: "card-outline" as const,
           label: "Payment Methods",
-          sub: "Manage linked accounts",
+          sub: "Cards and accounts on your profile",
           iconBg: isDark ? "rgba(124,58,237,0.2)" : "#f3e8ff",
           iconColor: "#7c3aed",
-          onPress: () =>
-            Alert.alert(
-              "Coming Soon",
-              "Payment methods management coming soon!",
-            ),
+          onPress: () => router.push("/account/payment-methods" as never),
+          rightElement: null,
+        },
+        {
+          icon: "arrow-down-circle-outline" as const,
+          label: "My Requests",
+          sub: "Payment requests you created",
+          iconBg: isDark ? "rgba(46,125,50,0.2)" : "#e8f5e9",
+          iconColor: Colors.success,
+          onPress: () => router.push("/account/requests" as never),
           rightElement: null,
         },
         {
           icon: "document-text-outline" as const,
           label: "Transaction History",
-          sub: "Full statement & exports",
+          sub: "Search, filter and export",
           iconBg: isDark ? "rgba(245,124,0,0.2)" : "#fff3e0",
           iconColor: Colors.warning,
           onPress: () => router.push("/tabs/transactions"),
@@ -159,15 +260,19 @@ export default function ProfileScreen() {
       items: [
         {
           icon: "notifications-outline" as const,
-          label: "Push Notifications",
-          sub: "Alerts for transactions & offers",
+          label: "Payment Alerts",
+          sub: supported
+            ? "Notify me when a payment is approved or declined"
+            : "Not available on the web",
           iconBg: isDark ? "rgba(245,124,0,0.2)" : "#fff3e0",
           iconColor: Colors.warning,
-          onPress: () => setNotificationsEnabled(!notificationsEnabled),
+          onPress: () =>
+            changePreference(() => setPaymentAlerts(!prefs.paymentAlerts)),
           rightElement: (
             <Switch
-              value={notificationsEnabled}
-              onValueChange={setNotificationsEnabled}
+              value={prefs.paymentAlerts}
+              disabled={!supported}
+              onValueChange={(v) => changePreference(() => setPaymentAlerts(v))}
               trackColor={{ false: border, true: Colors.primary }}
               thumbColor="#fff"
             />
@@ -175,15 +280,19 @@ export default function ProfileScreen() {
         },
         {
           icon: "finger-print-outline" as const,
-          label: "Biometric Auth",
-          sub: "Face ID / Fingerprint unlock",
+          label: "App Lock",
+          sub: supported
+            ? "Ask for Face ID or fingerprint when the app opens"
+            : "Not available on the web",
           iconBg: isDark ? "rgba(46,125,50,0.2)" : "#e8f5e9",
           iconColor: Colors.success,
-          onPress: () => setBiometricEnabled(!biometricEnabled),
+          onPress: () =>
+            changePreference(() => setBiometricLock(!prefs.biometricLock)),
           rightElement: (
             <Switch
-              value={biometricEnabled}
-              onValueChange={setBiometricEnabled}
+              value={prefs.biometricLock}
+              disabled={!supported}
+              onValueChange={(v) => changePreference(() => setBiometricLock(v))}
               trackColor={{ false: border, true: Colors.primary }}
               thumbColor="#fff"
             />
@@ -197,11 +306,10 @@ export default function ProfileScreen() {
         {
           icon: "shield-checkmark-outline" as const,
           label: "Security",
-          sub: "Password & 2FA settings",
+          sub: "Change password or deactivate",
           iconBg: isDark ? "rgba(25,118,210,0.2)" : "#e3f2fd",
           iconColor: Colors.primary,
-          onPress: () =>
-            Alert.alert("Coming Soon", "Security settings coming soon!"),
+          onPress: () => router.push("/account/security" as never),
           rightElement: null,
         },
         {
@@ -216,12 +324,11 @@ export default function ProfileScreen() {
         },
         {
           icon: "document-outline" as const,
-          label: "Privacy Policy",
-          sub: "How we handle your data",
+          label: "Privacy & Data",
+          sub: "What the app stores and sends",
           iconBg: isDark ? "rgba(100,116,139,0.2)" : "#f1f5f9",
           iconColor: textSecondary,
-          onPress: () =>
-            Alert.alert("Coming Soon", "Privacy policy coming soon!"),
+          onPress: () => router.push("/privacy" as never),
           rightElement: null,
         },
       ],
@@ -266,7 +373,7 @@ export default function ProfileScreen() {
               {user.phone && (
                 <Text style={styles.profilePhone}>{user.phone}</Text>
               )}
-              <Text style={styles.profileId}>ID: {user.id}</Text>
+              <Text style={styles.profileId}>@{user.username}</Text>
             </View>
             <TouchableOpacity
               style={styles.editAvatarBtn}
@@ -287,15 +394,19 @@ export default function ProfileScreen() {
         >
           {[
             {
-              label: "Transactions",
-              value: "24",
+              label: "Payments",
+              value: String(summary.count),
               icon: "receipt-outline" as const,
             },
-            { label: "Sent", value: "$1.2K", icon: "send-outline" as const },
             {
-              label: "Received",
-              value: "$2.8K",
-              icon: "arrow-down-circle-outline" as const,
+              label: "Total sent",
+              value: formatCurrency(summary.totalSent),
+              icon: "send-outline" as const,
+            },
+            {
+              label: "This month",
+              value: formatCurrency(summary.monthSpending),
+              icon: "calendar-outline" as const,
             },
           ].map((stat, i) => (
             <React.Fragment key={stat.label}>
@@ -433,11 +544,11 @@ export default function ProfileScreen() {
             contentContainerStyle={styles.modalBody}
             keyboardShouldPersistTaps="handled"
           >
-            {(["name", "email", "phone"] as const).map((fieldName) => (
-              <View key={fieldName} style={styles.field}>
+            {PROFILE_FIELDS.map((f) => (
+              <View key={f.name} style={styles.field}>
                 <Text style={[styles.fieldLabel, { color: textPrimary }]}>
-                  {fieldName.charAt(0).toUpperCase() + fieldName.slice(1)}
-                  {fieldName === "phone" && (
+                  {f.label}
+                  {f.optional && (
                     <Text style={{ color: textSecondary, fontWeight: "400" }}>
                       {" "}
                       (Optional)
@@ -446,14 +557,14 @@ export default function ProfileScreen() {
                 </Text>
                 <Controller
                   control={control}
-                  name={fieldName}
+                  name={f.name}
                   render={({ field: { value, onChange, onBlur } }) => (
                     <View
                       style={[
                         styles.inputWrap,
                         {
                           backgroundColor: inputBg,
-                          borderColor: (errors as any)[fieldName]
+                          borderColor: errors[f.name]
                             ? Colors.errorMid
                             : border,
                         },
@@ -464,25 +575,17 @@ export default function ProfileScreen() {
                         value={value ?? ""}
                         onChangeText={onChange}
                         onBlur={onBlur}
-                        autoCapitalize={fieldName === "name" ? "words" : "none"}
-                        keyboardType={
-                          fieldName === "email"
-                            ? "email-address"
-                            : fieldName === "phone"
-                              ? "phone-pad"
-                              : "default"
-                        }
-                        placeholder={
-                          fieldName === "phone" ? "+1 (555) 000-0000" : ""
-                        }
+                        autoCapitalize={f.capitalize}
+                        keyboardType={f.keyboard}
+                        placeholder={f.placeholder}
                         placeholderTextColor={textSecondary}
                       />
                     </View>
                   )}
                 />
-                {(errors as any)[fieldName] && (
+                {errors[f.name] && (
                   <Text style={styles.fieldError}>
-                    {(errors as any)[fieldName]?.message}
+                    {errors[f.name]?.message}
                   </Text>
                 )}
               </View>
